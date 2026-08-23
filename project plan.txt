@@ -1,0 +1,550 @@
+1 — Product vision (one-sentence)
+
+A mobile-first app where church members can browse, stream, download, and comment on sermon series (with multi-part episodes and chapter timestamps), receive events/announcement push notifications, and where staff can upload/manage content via an admin portal.
+
+2 — Core user stories (high level)
+
+As a listener I can browse sermons and series, play a single message or the whole series, and resume where I left off.
+
+As a listener I can download a message for offline playback and set playback speed + skip intervals.
+
+As a listener I can comment on messages, like/reply to comments, and report inappropriate content.
+
+As a member I receive push notifications for events and new messages (configurable).
+
+As staff I can upload audio, split messages into parts/chapters, schedule posts/announcements, and moderate comments.
+
+3 — Key features (must-haves)
+
+Player & playback
+
+Streaming + offline downloads (per-episode).
+
+Background playback & lock-screen/media controls (essential).
+
+Playback speed control, skip forward/back (customizable), resume position, queue/playlist.
+
+Chapter support (timestamps) so “intro → continuation → finale” are clickable.
+
+Episode parts model (intro, part 1, part 2) and optionally stitched playlist view.
+
+Content & UX
+
+Browse by series, speaker, topic, date, tag.
+
+Search by title/transcript (optional).
+
+“Continue listening” and recently played.
+
+Episode detail page with show notes, resources, and comments.
+
+Community & engagement
+
+Comments (threading + likes + reports) with moderation tools.
+
+Notifications for new episodes, event reminders, or replies to user comments.
+
+Share episode (deep link).
+
+Admin & publishing
+
+Web admin portal for uploading audio, adding parts/chapters, scheduling announcements, pinning items, analytics.
+
+Role-based access for editors, moderators.
+
+Observability & ops
+
+Analytics (listens, completions, downloads), error reporting, A/B experiment hooks.
+
+Safety/Privacy
+
+Comment moderation workflows, rate limits, profanity filtering, optional account verification.
+
+4 — Recommended tech stack & reasons (with citations)
+
+Frontend (mobile)
+
+React Native (TypeScript) — fast cross-platform development.
+
+For Expo users: you can use Expo + a custom dev/client when you need native modules; note Expo’s standard expo-av may not be robust for persistent foreground/background playback on Android without extra native configuration. Use cautiously. 
+Expo Documentation
++1
+
+Audio engine (critical)
+
+react-native-track-player — mature, native engine that provides reliable background playback, lock-screen controls, queue management, and offline playback; widely used for production audio apps. If you stay in Expo you’ll likely need a custom dev client / development build or eject to the bare workflow to install it. 
+rntp.dev
++2
+Medium
++2
+
+Backend / Storage
+
+Cloud Storage for audio files (AWS S3 or Firebase Storage). Use presigned URLs or CDN for streaming.
+
+Firestore (or RDB) for metadata (series, parts, chapters, comments) — real-time updates help comments/announcements. (If you already use Firebase for auth, it’s an easy fit.)
+
+Push notifications
+
+Firebase Cloud Messaging (FCM) is standard and free; OneSignal is a more full-featured push / in-app messaging + segmentation product — choose based on marketing needs and segmentation. Both are commonly used in 2025. 
+Ably Realtime
++2
+OneSignal
++2
+
+Comments & moderation
+
+Two approaches:
+
+Custom comments stored in Firestore (fast, flexible) + moderation UI (recommended if you want full control). Guides exist showing how to build comment systems with Firebase. 
+Smashing Magazine
+
+Third-party (Disqus, Viafoura, etc.) for plug-and-play moderation/analytics if you can accept fewer customizations. 
+G2
++1
+
+Podcast features & distribution
+
+Support chapter timestamps, variable-speed playback, silence trimming (optional advanced), and the ability to export RSS if you want messages in public podcast directories. Popular podcast UX patterns can be referenced from leading apps (Pocket Casts, Spotify). 
+Transistor
++1
+
+Analytics & error reporting
+
+Amplitude / Firebase Analytics / Mixpanel for usage metrics; Sentry for crash reporting.
+
+5 — Data model (simplified)
+
+Use Firestore (documents/collections) or SQL equivalent.
+
+series
+
+id, title, description, tags, image, createdBy, publishedAt
+
+episodes
+
+id, seriesId, title, summary, audioUrl (CDN/S3), duration, chapters: [{title, startSeconds}], parts: [{partNumber, title, audioUrl, duration}], publishedAt, transcriptUrl (optional)
+
+users
+
+uid, name, email, avatar, prefs (notifications, downloadQuality)
+
+comments
+
+id, episodeId, userId, parentId (for thread), text, createdAt, status (visible/flagged/removed)
+
+downloads (client-side state + metadata)
+
+announcements (title, body, scheduledAt, pinned)
+
+This model supports multipart messages: either store as separate parts under an episode, or model each part as its own episode but link them via series + partNumber. Using parts allows a single detail page with in-page navigation.
+
+6 — UX / UI specifics (player flow)
+
+Now Playing screen: large artwork, scrubber, chapter list (tap to jump), playback speed control (0.5x → 3x), sleep timer, download toggle.
+
+Player mini-bar: sticky bottom with play/pause, title, and expand.
+
+Episode page: show notes, downloadable resources, comments, “play from part” controls.
+
+Comments: inline moderation UI (report, hide), sort toggle (new/most liked).
+
+UX nuance for sermon parts:
+
+Show an ordered list of parts and also expose a playlist "Play Series" which enqueues all parts sequentially. Let users “skip intro” by default if they prefer — user preference saved.
+
+7 — Offline & network considerations
+
+Support downloads per-episode with configurable quality. Store files in app sandbox; keep a downloads table for resume and purge policy.
+
+Stream via CDN + range requests and show streaming progress.
+
+For large congregations, protect upload bandwidth by requiring staff to upload via admin portal which generates optimized encodes (128–256 kbps AAC) stored in S3 + CloudFront.
+
+8 — Admin portal & publishing workflow
+
+Web app (React + Next.js) for admin: upload audio, auto-generate waveforms, set chapters/parts, add show notes, schedule publish.
+
+Optional serverless function (Cloud Function / Lambda) to transcode uploads into multiple bitrates and to extract duration + waveform.
+
+Role-based permissions, easy moderation console for comments and user reports.
+
+9 — Moderation, legal & accessibility
+
+Add profanity filter + reporting + manual moderation queue. Consider third-party moderation APIs (Perspective API) for automated flagging.
+
+Accessibility: large tap targets, VoiceOver/ TalkBack labels, transcripts for each message (helps SEO and accessibility).
+
+Privacy: clear privacy policy, allow guest listening but require accounts for commenting. For minors, follow platform rules (age gating) where applicable.
+
+10 — Deployment & platform caveats (important)
+
+Background playback: Use react-native-track-player for robust background playback and lock-screen controls. If you want to stay fully managed by Expo, be aware expo-av/expo-audio has limitations for Android foreground service/notification and may be killed by OS — many teams either use a custom Expo dev build or use bare React Native to integrate Track Player. Test thoroughly on iOS & Android. 
+GitHub
++2
+Expo Documentation
++2
+
+Push notifications: On iOS you must configure APNs and get necessary permissions and entitlements; FCM/OneSignal both integrate but have different features (OneSignal easier for segmentation). 
+OneSignal
++1
+
+11 — Implementation plan (milestone-style, no time estimates)
+
+Product & UX spec + wireframes (player screens, episode pages, admin screens).
+
+Backend skeleton: storage bucket, Firestore schema, authentication, CDN.
+
+Integrate audio engine: simple player list (react-native-track-player), background playback test.
+
+Episode upload/transcode & admin portal.
+
+Download/offline and chapter/parts UI.
+
+Comments system + moderation console.
+
+Push notifications + announcement scheduling.
+
+QA (background playback, lock-screen controls, offline), accessibility checks, store submission prep.
+
+Analytics and initial instrumentation.
+
+(If you want, I can turn any of these milestones into a dev-ready spec or a Trello/Jira-style task list.)
+
+12 — Risks & tradeoffs
+
+Staying purely in managed Expo simplifies dev but limits some native playback features — you’ll likely need a custom dev client or bare RN for robust background playback. 
+Medium
++1
+
+Third-party comment platforms are faster but less customizable; a custom Firestore comments model takes more dev time but gives full control, moderation, and integrates with mobile realtime updates. 
+Smashing Magazine
++1
+
+Offline downloads increase app size and storage management complexity; design a clear purge policy.
+
+13 — Extra features you can add later (nice-to-have)
+
+Transcripts + search inside audio (speech-to-text for text search).
+
+Smart suggestions (other sermons by topic).
+
+Live streaming for services with live rewind.
+
+Podcast RSS export to publish sermons to Apple/Spotify. 
+Buzzsprout
+
+14 — Quick proof-of-concept dev choices (if you want a minimal MVP)
+
+Frontend: React Native (Expo dev build) + TypeScript.
+
+Player: react-native-track-player (dev build). 
+rntp.dev
+
+Backend: Firebase Auth + Firestore + Firebase Storage + Cloud Function to transcode.
+
+Notifications: FCM or OneSignal (pick OneSignal if you want a dashboard for marketing segmentation). 
+Ably Realtime
++1
+
+Comments: Firestore-based with a small moderation admin UI.
+
+15 — Sources I used (top load-bearing references)
+
+Expo audio docs (expo-audio / expo-av) — background playback notes. 
+Expo Documentation
++1
+
+React Native Track Player docs & community guides — background mode & recommended for robust playback. 
+rntp.dev
++1
+
+Push notifications comparison (FCM vs OneSignal) & market lists. 
+Ably Realtime
++1
+
+Podcast UX features and directory guidance (Pocket Casts, Spotify trends, RSS). 
+Transistor
++1
+
+Commenting systems reviews & guides to building comments with Firebase.
+
+update with temporal storage solution instead of pricey firebase storage 
+
+✅ 1 — Revised Startup Architecture (Google Drive-based)
+Audio storage
+
+Messages are uploaded manually to Google Drive (church’s Drive, organized by folders).
+
+Each uploaded audio file has:
+
+A shareable link
+
+A fileId (extracted from URL)
+
+Your backend (Firebase or simple JSON file) stores metadata pointing to Google Drive URLs.
+
+Important: To stream directly in React Native, you must convert Drive share links into a direct downloadable URL in the form:
+https://www.googleapis.com/drive/v3/files/{fileId}?alt=media&key=YOUR_API_KEY
+
+OR use:
+https://drive.google.com/uc?export=download&id=FILE_ID
+
+Metadata storage
+
+Use Firestore (very light + real-time) to save:
+
+Series
+
+Episodes
+
+Parts
+
+Titles, durations
+
+Drive file IDs
+
+Playback
+
+Your player (react-native-track-player) streams each part or full message directly from Drive’s direct-stream URL.
+
+Note: Drive is not a streaming CDN → high traffic can temporarily rate-limit downloads.
+But for a small church app with <5k active users, it works.
+
+✅ 2 — Fully Updated Feature Set with Google Drive Storage
+✔ Playback
+
+Streaming audio using direct Google Drive audio links
+
+Background playback (track player)
+
+Lock screen controls
+
+Playback speed
+
+Parts/chapters
+
+Play full series automatically
+
+✔ Content browsing
+
+Series → episodes → parts
+
+Search by title or tags
+
+Recently played / Continue listening
+
+✔ Community
+
+Comments (Firestore)
+
+Replies, likes, report
+
+Moderation tools
+
+✔ Engagement
+
+Push notifications for:
+
+New message posted
+
+Event announcements
+
+Reply to user comment
+
+✔ Admin
+
+Church staff uploads audio to Google Drive
+
+Copy/paste share link into admin dashboard
+
+Title, description, speaker
+
+Add chapters/parts manually
+
+Schedule announcements
+
+✅ 3 — Updated Data Model
+series
+{
+  id,
+  title,
+  description,
+  imageUrl,
+  tags: ["faith", "prayer"],
+  createdAt
+}
+
+episodes
+{
+  id,
+  seriesId,
+  title,
+  description,
+  speaker,
+  publishedAt,
+  parts: [
+    {
+      title: "Part 1",
+      fileId: "1JSKDDks....", // Google Drive file ID
+      duration: 1234
+    },
+    {
+      title: "Part 2",
+      fileId: "9DDLPjk...."
+    }
+  ],
+  chapters: [
+    { title: "Intro", start: 0 },
+    { title: "Main Message", start: 600 }
+  ]
+}
+
+comments
+{
+  episodeId,
+  userId,
+  text,
+  parentId,
+  createdAt,
+  status: "visible" | "flagged"
+}
+
+announcements
+{
+  title,
+  body,
+  scheduledAt,
+  pinned
+}
+
+✅ 4 — How the App Actually Works (Flow)
+Admin workflow
+
+Staff records sermon.
+
+Uploads the audio to a Google Drive folder.
+
+Copies the share link.
+
+Logs into admin portal and creates a new episode:
+
+Paste link
+
+Enter title, description
+
+Add “Part 1”, “Part 2” if needed
+
+App now shows the new episode with correct streaming URL.
+
+Listener workflow
+
+Opens app → sees latest sermons
+
+Taps an episode → sees parts (if any)
+
+Taps play → player streams from Drive
+
+Can comment, like, reply
+
+Gets notifications for events and replies
+
+✅ 5 — Revised Implementation Plan (Step-by-step)
+PHASE 1 — Core Audio Playback (using Drive)
+
+Extract fileId from Drive link
+
+Convert to direct stream URL:
+https://drive.google.com/uc?export=download&id=${fileId}
+
+Configure react-native-track-player
+
+Build Now Playing screen
+
+Handle:
+
+Play/pause
+
+Seek
+
+Chapters
+
+Part switching
+
+Series queue
+
+PHASE 2 — Series/Episode Structure
+
+Create Firestore collections
+
+Display series list
+
+Display episodes filtered by series
+
+Display parts
+
+Resume last played position
+
+PHASE 3 — Comments & Community
+
+Firestore comments
+
+Real-time replies
+
+Report (moves comment to moderation queue)
+
+Basic admin moderation screen
+
+PHASE 4 — Announcements + Notifications
+
+Admin can create announcements
+
+Push notifications sent via FCM
+
+Display announcements page in app
+
+Option to pin events
+
+PHASE 5 — Admin Portal
+
+Simple Next.js dashboard
+
+Login with Firebase Auth
+
+Create/edit/delete episodes
+
+Copy/paste Google Drive link
+
+Enter metadata, parts, titles
+
+Moderate comments
+
+Schedule notifications
+
+PHASE 6 — Polishing & Deployment
+
+UI polish
+
+Loading states & skeleton screens
+
+Offline caching for metadata
+
+Analytics for plays
+
+Error logging
+
+✅ 6 — Migration Path (when you outgrow Google Drive)
+
+When traffic increases or rate-limits appear, you can migrate smoothly:
+
+Step 1
+
+Upload files to Firebase Storage or AWS S3
+→ keep the same metadata structure
+→ simply replace Drive file link with new CDN URL.
+
+Step 2
+
+Enable adaptive bitrate streaming later.
+
+Your entire app code stays the same — only the audioUrl changes.

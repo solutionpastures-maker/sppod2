@@ -1,0 +1,16 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // DEVELOPMENT RULES - More permissive for easier development
+    // ⚠️ DO NOT USE IN PRODUCTION ⚠️
+    
+    // Allow all reads for authenticated users
+    // Allow all writes for authenticated users
+    match /{document=**} {
+      allow read: if request.auth != null;
+      allow write: if request.auth != null;
+    }
+  }
+}
+
