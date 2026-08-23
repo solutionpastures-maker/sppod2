@@ -152,7 +152,7 @@ export function DownloadsScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: colors.cream,
   },
   storageInfo: {
     flexDirection: 'row',

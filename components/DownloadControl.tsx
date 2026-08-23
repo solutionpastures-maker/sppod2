@@ -107,11 +107,11 @@ export function DownloadControl({ episode, variant = 'button' }: DownloadControl
         accessibilityLabel={local ? 'Remove download' : 'Download for offline'}
       >
         {busy ? (
-          <ActivityIndicator size="small" color={colors.text.primary} />
+          <ActivityIndicator size="small" color={colors.gold} />
         ) : local ? (
-          <Check size={22} color={colors.success} />
+          <Check size={22} color={colors.gold} />
         ) : (
-          <Download size={22} color={colors.text.primary} />
+          <Download size={22} color={colors.gold} />
         )}
       </TouchableOpacity>
     );

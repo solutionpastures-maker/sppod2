@@ -262,7 +262,7 @@ export function MessageDetailScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA',
+    backgroundColor: colors.cream,
   },
   headerRight: {
     flexDirection: 'row',
@@ -317,7 +317,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#007AFF',
+    backgroundColor: colors.brown,
     paddingVertical: 16,
     borderRadius: 30,
     gap: 8,
@@ -325,7 +325,7 @@ const styles = StyleSheet.create({
   playButtonText: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#fff',
+    color: colors.cream,
   },
   downloadWrap: {
     marginTop: 12,
@@ -335,7 +335,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingTop: 24,
     borderBottomWidth: 1,
-    borderBottomColor: '#E5E5E5',
+    borderBottomColor: colors.gray[200],
     gap: 24,
   },
   tab: {
@@ -343,15 +343,15 @@ const styles = StyleSheet.create({
   },
   activeTab: {
     borderBottomWidth: 2,
-    borderBottomColor: '#007AFF',
+    borderBottomColor: colors.gold,
   },
   tabText: {
     fontSize: 15,
     fontWeight: '500',
-    color: '#999',
+    color: colors.text.tertiary,
   },
   activeTabText: {
-    color: '#007AFF',
+    color: colors.gold,
   },
   tabContent: {
     paddingHorizontal: 24,

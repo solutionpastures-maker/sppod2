@@ -54,7 +54,12 @@ export function SearchScreen() {
   const renderSeriesItem = ({ item }: { item: Series }) => (
     <TouchableOpacity
       style={styles.resultCard}
-      onPress={() => (navigation.getParent() as any)?.getParent()?.navigate('SeriesTab', { screen: 'SeriesDetail', params: { seriesId: item.id } })}
+                      onPress={() =>
+                        (navigation.getParent() as any)?.navigate('ExploreTab', {
+                          screen: 'SeriesDetail',
+                          params: { seriesId: item.id },
+                        })
+                      }
       activeOpacity={0.7}>
       {item.imageUrl ? (
         <Image source={{ uri: item.imageUrl }} style={styles.resultImage} resizeMode="cover" />

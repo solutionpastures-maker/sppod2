@@ -330,7 +330,7 @@ export function SeriesScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background.secondary,
+    backgroundColor: colors.cream,
   },
   loadingContainer: {
     flex: 1,

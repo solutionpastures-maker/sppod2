@@ -1,56 +1,115 @@
-import React, { useEffect } from 'react';
+import React, { useCallback, useState } from 'react';
+import {
+  View,
+  Text,
+  ActivityIndicator,
+  StyleSheet,
+} from 'react-native';
+import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  useFonts,
+  PlayfairDisplay_400Regular,
+  PlayfairDisplay_600SemiBold,
+  PlayfairDisplay_700Bold,
+} from '@expo-google-fonts/playfair-display';
+import {
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_600SemiBold,
+  DMSans_700Bold,
+} from '@expo-google-fonts/dm-sans';
 import { AuthProvider } from './contexts/AuthContext';
 import { AppNavigator } from './navigation/AppNavigator';
 import { setupTrackPlayer } from './services/trackPlayerService';
 import { requestNotificationPermissions } from './services/notificationService';
+import { colors } from './constants/theme';
 
-// Create a QueryClient instance
+SplashScreen.preventAutoHideAsync().catch(() => undefined);
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: 2, // Retry failed requests 2 times
-      refetchOnWindowFocus: false, // Don't refetch on window focus by default
-      staleTime: 5 * 60 * 1000, // Data is fresh for 5 minutes
-      gcTime: 10 * 60 * 1000, // Cache data for 10 minutes (formerly cacheTime)
+      retry: 2,
+      refetchOnWindowFocus: false,
+      staleTime: 5 * 60 * 1000,
+      gcTime: 10 * 60 * 1000,
     },
     mutations: {
-      retry: 1, // Retry failed mutations once
+      retry: 1,
     },
   },
 });
 
 export default function App() {
-  useEffect(() => {
-    // Initialize services
+  const [servicesReady, setServicesReady] = useState(false);
+  const [fontsLoaded] = useFonts({
+    PlayfairDisplay_400Regular,
+    PlayfairDisplay_600SemiBold,
+    PlayfairDisplay_700Bold,
+    DMSans_400Regular,
+    DMSans_500Medium,
+    DMSans_600SemiBold,
+    DMSans_700Bold,
+  });
+
+  React.useEffect(() => {
     const initializeServices = async () => {
       try {
-        // Initialize track player
         await setupTrackPlayer();
-        
-        // Request notification permissions
         await requestNotificationPermissions();
       } catch (error) {
         console.error('Failed to initialize services:', error);
+      } finally {
+        setServicesReady(true);
       }
     };
-
     initializeServices();
   }, []);
 
+  const onLayoutRootView = useCallback(async () => {
+    if (fontsLoaded && servicesReady) {
+      await SplashScreen.hideAsync().catch(() => undefined);
+    }
+  }, [fontsLoaded, servicesReady]);
+
+  if (!fontsLoaded || !servicesReady) {
+    return (
+      <View style={styles.boot}>
+        <ActivityIndicator color={colors.gold} />
+        <Text style={styles.bootText}>Solution Pastures</Text>
+      </View>
+    );
+  }
+
   return (
     <QueryClientProvider client={queryClient}>
-      <GestureHandlerRootView style={{ flex: 1 }}>
+      <GestureHandlerRootView style={{ flex: 1 }} onLayout={onLayoutRootView}>
         <SafeAreaProvider>
           <AuthProvider>
             <AppNavigator />
-            <StatusBar style="auto" />
+            <StatusBar style="dark" />
           </AuthProvider>
         </SafeAreaProvider>
       </GestureHandlerRootView>
     </QueryClientProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  boot: {
+    flex: 1,
+    backgroundColor: colors.cream,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  bootText: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.gold,
+  },
+});

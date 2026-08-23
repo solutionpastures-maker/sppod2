@@ -1,7 +1,7 @@
 import React from 'react';
 import { TouchableOpacity, Text, ActivityIndicator, View, StyleSheet } from 'react-native';
 import type { TouchableOpacityProps, ViewStyle, TextStyle } from 'react-native';
-import { colors } from '../../constants/theme';
+import { colors, fonts } from '../../constants/theme';
 
 interface ButtonProps extends Omit<TouchableOpacityProps, 'children'> {
   children: React.ReactNode;
@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
   },
   default: {
-    backgroundColor: colors.primary[500],
+    backgroundColor: colors.brown,
   },
   ghost: {
     backgroundColor: 'transparent',
@@ -98,19 +98,22 @@ const styles = StyleSheet.create({
   },
   text_sm: {
     fontSize: 14,
+    fontFamily: fonts.sansMedium,
   },
   text_md: {
     fontSize: 16,
+    fontFamily: fonts.sansMedium,
   },
   text_lg: {
     fontSize: 18,
+    fontFamily: fonts.sansMedium,
   },
   text_default: {
-    color: colors.text.inverse,
+    color: colors.cream,
     fontWeight: '500',
   },
   text_ghost: {
-    color: colors.primary[500],
+    color: colors.gold,
     fontWeight: '500',
   },
   text_outline: {

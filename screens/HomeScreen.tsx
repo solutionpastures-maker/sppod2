@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -7,694 +7,452 @@ import {
   TouchableOpacity,
   StyleSheet,
   Dimensions,
-  ActivityIndicator,
   StatusBar,
   RefreshControl,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeTabParamList } from '../types/navigation';
-import { Play, Clock, BookOpen, Sparkles, TrendingUp, Headphones, Search, Radio } from 'lucide-react-native';
-import TrackPlayer from 'react-native-track-player';
+import { Play, Radio, Bookmark } from 'lucide-react-native';
 import { useSeries, useEpisodes, useEpisodeById } from '../hooks/useSeries';
 import { usePlaybackHistory } from '../hooks/usePlaybackHistory';
 import { useCurrentLiveService } from '../hooks/useLive';
 import { useAuth } from '../contexts/AuthContext';
 import { Episode, Series } from '../types/models';
-import { colors, typography, spacing, borderRadius, shadows, gradients } from '../constants/theme';
-import { SkeletonPlaceholder } from '../components/SkeletonPlaceholder';
-import { ErrorState } from '../components/ErrorState';
+import { colors, fonts, spacing, borderRadius, shadows } from '../constants/theme';
+import { BrandHeader } from '../components/BrandHeader';
 import { FadeInUp } from '../components/FadeInUp';
+import { ErrorState } from '../components/ErrorState';
+import { SkeletonPlaceholder } from '../components/SkeletonPlaceholder';
 
-type HomeScreenNavigationProp = NativeStackNavigationProp<HomeTabParamList, 'HomeMain'>;
+type Nav = NativeStackNavigationProp<HomeTabParamList, 'HomeMain'>;
 
 const { width } = Dimensions.get('window');
-const CARD_WIDTH = (width - spacing.lg * 3) / 2;
+const EPISODE_CARD = 148;
+
+function greetingForHour(hour: number) {
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+function episodeMinutes(episode: Episode) {
+  const total = episode.parts?.reduce((s, p) => s + (p.duration || 0), 0) || 0;
+  return Math.max(1, Math.floor(total / 60));
+}
 
 export function HomeScreen() {
-  const navigation = useNavigation<HomeScreenNavigationProp>();
-  const insets = useSafeAreaInsets();
-  const { user } = useAuth();
-  
-  const { data: episodesData = [], isLoading: isLoadingEpisodes, isError: isErrorEpisodes, refetch: refetchEpisodes } = useEpisodes();
-  const { data: seriesData = [], isLoading: isLoadingSeries, isError: isErrorSeries, refetch: refetchSeries } = useSeries();
+  const navigation = useNavigation<Nav>();
+  const { user, userProfile } = useAuth();
+  const { data: episodes = [], isLoading: loadingEpisodes, isError: errEpisodes, refetch: refetchEpisodes } = useEpisodes();
+  const { data: seriesList = [], isLoading: loadingSeries, isError: errSeries, refetch: refetchSeries } = useSeries();
   const { data: playbackHistory = [] } = usePlaybackHistory();
   const { data: liveService } = useCurrentLiveService();
-  const isError = isErrorEpisodes || isErrorSeries;
-  const refetchAll = () => { refetchEpisodes(); refetchSeries(); };
   const [refreshing, setRefreshing] = useState(false);
+
+  const continueItem = useMemo(
+    () =>
+      playbackHistory
+        .filter((item) => !item.completed && item.durationSeconds > 0)
+        .sort((a, b) => b.lastPlayedAt.getTime() - a.lastPlayedAt.getTime())[0],
+    [playbackHistory]
+  );
+  const { data: continueEpisode } = useEpisodeById(continueItem?.episodeId || '');
+
+  const latest = episodes[0];
+  const recent = episodes.slice(1, 8);
+  const featuredSeries = seriesList[0];
+  const otherSeries = seriesList.slice(1, 3);
+  const firstName = (userProfile?.name || '').split(' ')[0];
+  const greeting = `${greetingForHour(new Date().getHours())}${firstName ? `, ${firstName}` : ''}.`;
+
   const onRefresh = async () => {
     setRefreshing(true);
     await Promise.all([refetchEpisodes(), refetchSeries()]);
     setRefreshing(false);
   };
 
-  const recentEpisodes = episodesData.slice(0, 5);
-  const series = seriesData.slice(0, 6);
-  const isLoading = isLoadingEpisodes || isLoadingSeries;
-
-  if (isError) {
+  if (errEpisodes || errSeries) {
     return (
       <View style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-        <ErrorState onRetry={refetchAll} message="Failed to load content. Pull to try again." />
+        <BrandHeader />
+        <ErrorState onRetry={onRefresh} message="Could not load home." />
       </View>
     );
   }
 
-  const continueListeningItem = playbackHistory
-    .filter(item => !item.completed && item.durationSeconds > 0)
-    .sort((a, b) => b.lastPlayedAt.getTime() - a.lastPlayedAt.getTime())[0];
-  
-  const { data: continueEpisode } = useEpisodeById(continueListeningItem?.episodeId || '');
-
-  const calculateDuration = (episode: Episode): string => {
-    if (!episode.parts || episode.parts.length === 0) return '0m';
-    const totalSeconds = episode.parts.reduce((sum, part) => sum + (part.duration || 0), 0);
-    const minutes = Math.floor(totalSeconds / 60);
-    return `${minutes}m`;
-  };
-
-  const formatDate = (date: Date): string => {
-    const now = new Date();
-    const diff = Math.floor((now.getTime() - date.getTime()) / (1000 * 60 * 60 * 24));
-    if (diff === 0) return 'Today';
-    if (diff === 1) return 'Yesterday';
-    if (diff < 7) return `${diff}d ago`;
-    return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  };
-
-  if (isLoading) {
+  if (loadingEpisodes || loadingSeries) {
     return (
       <View style={styles.container}>
         <StatusBar barStyle="dark-content" />
-        <LinearGradient
-          colors={[colors.primary[50], colors.background.secondary] as readonly [string, string, ...string[]]}
-          style={styles.loadingGradient}>
-          <View style={styles.skeletonHeader}>
-            <SkeletonPlaceholder width={160} height={28} style={{ marginBottom: 8 }} />
-            <SkeletonPlaceholder width={120} height={20} />
-          </View>
-          <View style={styles.skeletonCards}>
-            <SkeletonPlaceholder width={CARD_WIDTH} height={CARD_WIDTH * 1.2} borderRadius={borderRadius.lg} />
-            <SkeletonPlaceholder width={CARD_WIDTH} height={CARD_WIDTH * 1.2} borderRadius={borderRadius.lg} />
-          </View>
-          <View style={styles.skeletonSection}>
-            <SkeletonPlaceholder width={140} height={20} style={{ marginBottom: 12 }} />
-            {[1, 2, 3].map((i) => (
-              <SkeletonPlaceholder key={i} height={72} style={{ marginBottom: 8 }} />
-            ))}
-          </View>
-        </LinearGradient>
+        <BrandHeader />
+        <View style={{ padding: spacing.lg, gap: 16 }}>
+          <SkeletonPlaceholder height={28} width="70%" />
+          <SkeletonPlaceholder height={64} borderRadius={borderRadius.lg} />
+          <SkeletonPlaceholder height={220} borderRadius={borderRadius.xl} />
+        </View>
       </View>
     );
   }
 
-  const latestEpisode = recentEpisodes[0];
+  const continuePct =
+    continueItem && continueItem.durationSeconds > 0
+      ? Math.min(100, (continueItem.positionSeconds / continueItem.durationSeconds) * 100)
+      : 0;
+  const continueLeft =
+    continueItem && continueItem.durationSeconds > continueItem.positionSeconds
+      ? Math.ceil((continueItem.durationSeconds - continueItem.positionSeconds) / 60)
+      : 0;
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      <BrandHeader />
       <ScrollView
-        style={styles.scrollView}
-        contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary[500]} />
-        }>
-        {/* Gradient Header */}
-        <LinearGradient
-          colors={[colors.primary[50], colors.background.secondary]}
-          style={[styles.header, { paddingTop: insets.top }]}>
-          <View style={styles.headerContent}>
-            <View>
-              <Text style={styles.greeting}>Welcome back! 👋</Text>
-              <Text style={styles.title}>Solution Pastures</Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => navigation.navigate('Search')}
-              style={styles.searchIconButton}
-              hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}>
-              <Search size={24} color={colors.primary[600]} />
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.avatar}>
-              <Headphones size={22} color={colors.primary[600]} />
-            </TouchableOpacity>
-          </View>
-        </LinearGradient>
+        contentContainerStyle={styles.scroll}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.gold} />}
+      >
+        <FadeInUp>
+          <Text style={styles.greeting}>{greeting}</Text>
+        </FadeInUp>
 
-        {liveService?.isLive && (
-          <TouchableOpacity
-            style={styles.liveBanner}
-            onPress={() => navigation.navigate('Live')}
-            activeOpacity={0.9}>
-            <Radio size={18} color="#fff" />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.liveBannerKicker}>LIVE NOW</Text>
-              <Text style={styles.liveBannerTitle}>{liveService.title}</Text>
-            </View>
-            <Text style={styles.liveBannerCta}>Listen</Text>
-          </TouchableOpacity>
-        )}
+        {liveService?.isLive ? (
+          <FadeInUp index={1}>
+            <TouchableOpacity style={styles.liveBanner} onPress={() => navigation.navigate('Live')} activeOpacity={0.9}>
+              <Radio size={18} color={colors.live} />
+              <Text style={styles.liveText} numberOfLines={1}>
+                LIVE: {liveService.title}
+              </Text>
+              <View style={styles.joinBtn}>
+                <Text style={styles.joinBtnText}>Join Now</Text>
+              </View>
+            </TouchableOpacity>
+          </FadeInUp>
+        ) : null}
 
-        {/* Continue Listening */}
-        {user && continueEpisode && continueListeningItem && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Sparkles size={20} color={colors.primary[500]} />
-              <Text style={styles.sectionTitle}>Continue Listening</Text>
-            </View>
+        {user && continueEpisode && continueItem ? (
+          <FadeInUp index={2}>
             <TouchableOpacity
-              style={styles.continueCard}
+              style={[styles.continueCard, shadows.sm]}
               onPress={() => navigation.navigate('Player', { messageId: continueEpisode.id })}
-              activeOpacity={0.95}>
-              <LinearGradient
-                colors={gradients.primary}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.continueGradient}>
-                <View style={styles.continueContent}>
-                  <View style={styles.continueBadge}>
-                    <Text style={styles.continueBadgeText}>
-                      {Math.round((continueListeningItem.positionSeconds / continueListeningItem.durationSeconds) * 100)}% complete
-                    </Text>
-                  </View>
-                  <Text style={styles.continueTitle} numberOfLines={2}>
-                    {continueEpisode.title}
-                  </Text>
-                  <Text style={styles.continueSpeaker} numberOfLines={1}>
-                    {continueEpisode.speaker}
-                  </Text>
-                  <View style={styles.progressBarContainer}>
-                    <View style={styles.progressBarBg}>
-                      <View
-                        style={[
-                          styles.progressBarFill,
-                          {
-                            width: `${Math.min(
-                              (continueListeningItem.positionSeconds / continueListeningItem.durationSeconds) * 100,
-                              100
-                            )}%`,
-                          },
-                        ]}
-                      />
-                    </View>
-                  </View>
-                  <View style={styles.resumeButton}>
-                    <Play size={16} color={colors.primary[500]} fill={colors.primary[500]} />
-                    <Text style={styles.resumeButtonText}>Resume</Text>
-                  </View>
+              activeOpacity={0.92}
+            >
+              {continueEpisode.imageUrl ? (
+                <Image source={{ uri: continueEpisode.imageUrl }} style={styles.continueArt} />
+              ) : (
+                <View style={[styles.continueArt, styles.artFallback]} />
+              )}
+              <View style={styles.continueMeta}>
+                <Text style={styles.continueTitle} numberOfLines={1}>
+                  {continueEpisode.title}
+                </Text>
+                <Text style={styles.continueSpeaker} numberOfLines={1}>
+                  {continueEpisode.speaker}
+                </Text>
+                <View style={styles.continueTrack}>
+                  <View style={[styles.continueFill, { width: `${continuePct}%` }]} />
                 </View>
-                {continueEpisode.imageUrl && (
-                  <Image
-                    source={{ uri: continueEpisode.imageUrl }}
-                    style={styles.continueImage}
-                    blurRadius={20}
-                  />
+                <Text style={styles.continueLeft}>{continueLeft}m left</Text>
+              </View>
+              <View style={styles.continuePlay}>
+                <Play size={16} color={colors.cream} fill={colors.cream} />
+              </View>
+            </TouchableOpacity>
+          </FadeInUp>
+        ) : null}
+
+        {latest ? (
+          <FadeInUp index={3}>
+            <TouchableOpacity
+              style={styles.hero}
+              onPress={() => navigation.navigate('MessageDetail', { messageId: latest.id })}
+              activeOpacity={0.95}
+            >
+              {latest.imageUrl ? (
+                <Image source={{ uri: latest.imageUrl }} style={styles.heroImage} />
+              ) : (
+                <LinearGradient colors={['#6B5344', '#2C2416']} style={styles.heroImage} />
+              )}
+              <LinearGradient colors={['transparent', 'rgba(26,24,20,0.85)']} style={styles.heroOverlay}>
+                <Text style={styles.heroKicker}>LATEST SUNDAY SERMON</Text>
+                <Text style={styles.heroTitle}>{latest.title}</Text>
+                <Text style={styles.heroSpeaker}>{latest.speaker}</Text>
+                <View style={styles.heroActions}>
+                  <TouchableOpacity
+                    style={styles.listenBtn}
+                    onPress={() => navigation.navigate('Player', { messageId: latest.id })}
+                  >
+                    <Play size={14} color={colors.brown} fill={colors.brown} />
+                    <Text style={styles.listenBtnText}>Listen Now</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={styles.bookmarkBtn}>
+                    <Bookmark size={18} color={colors.cream} />
+                  </TouchableOpacity>
+                </View>
+              </LinearGradient>
+            </TouchableOpacity>
+          </FadeInUp>
+        ) : null}
+
+        <View style={styles.sectionHead}>
+          <Text style={styles.sectionTitle}>Recent Episodes</Text>
+          <TouchableOpacity onPress={() => navigation.getParent()?.navigate('ExploreTab')}>
+            <Text style={styles.seeAll}>See All</Text>
+          </TouchableOpacity>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
+          {recent.map((ep, i) => (
+            <FadeInUp key={ep.id} index={i}>
+              <TouchableOpacity
+                style={styles.epCard}
+                onPress={() => navigation.navigate('MessageDetail', { messageId: ep.id })}
+              >
+                {ep.imageUrl ? (
+                  <Image source={{ uri: ep.imageUrl }} style={styles.epArt} />
+                ) : (
+                  <View style={[styles.epArt, styles.artFallback]} />
                 )}
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Featured Episode */}
-        {latestEpisode && (
-          <View style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <TrendingUp size={20} color={colors.accent[500]} />
-              <Text style={styles.sectionTitle}>Latest Episode</Text>
-            </View>
-            <TouchableOpacity
-              style={styles.heroCard}
-              onPress={() => navigation.navigate('Player', { messageId: latestEpisode.id })}
-              activeOpacity={0.95}>
-              {latestEpisode.imageUrl ? (
-                <Image
-                  source={{ uri: latestEpisode.imageUrl }}
-                  style={styles.heroImage}
-                  resizeMode="cover"
-                />
-              ) : (
-                <LinearGradient
-                  colors={gradients.accent}
-                  style={styles.heroImagePlaceholder}>
-                  <BookOpen size={48} color={colors.background.primary} />
-                </LinearGradient>
-              )}
-              <LinearGradient
-                colors={['transparent', 'rgba(0,0,0,0.9)']}
-                style={styles.heroOverlay}>
-                <View style={styles.heroBadge}>
-                  <Sparkles size={12} color={colors.accent[400]} />
-                  <Text style={styles.heroBadgeText}>NEW EPISODE</Text>
-                </View>
-                <Text style={styles.heroTitle} numberOfLines={2}>{latestEpisode.title}</Text>
-                <Text style={styles.heroSpeaker}>{latestEpisode.speaker}</Text>
-                <View style={styles.heroMeta}>
-                  <Clock size={14} color={colors.gray[300]} />
-                  <Text style={styles.heroMetaText}>{calculateDuration(latestEpisode)}</Text>
-                  <Text style={styles.heroMetaDot}>•</Text>
-                  <Text style={styles.heroMetaText}>{formatDate(latestEpisode.publishedAt)}</Text>
-                </View>
-                <View style={styles.heroPlayButton}>
-                  <Play size={18} color={colors.text.primary} fill={colors.text.primary} />
-                </View>
-              </LinearGradient>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Recent Episodes */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Clock size={20} color={colors.primary[500]} />
-            <Text style={styles.sectionTitle}>Recent Episodes</Text>
-          </View>
-          {recentEpisodes.slice(1, 4).map((episode, index) => (
-            <FadeInUp key={episode.id} index={index} staggerMs={60}>
-            <TouchableOpacity
-              style={styles.episodeCard}
-              onPress={() => navigation.navigate('Player', { messageId: episode.id })}
-              activeOpacity={0.95}>
-              {episode.imageUrl ? (
-                <Image
-                  source={{ uri: episode.imageUrl }}
-                  style={styles.episodeThumbnail}
-                  resizeMode="cover"
-                />
-              ) : (
-                <LinearGradient
-                  colors={gradients.ocean}
-                  style={styles.episodeThumbnailPlaceholder}>
-                  <BookOpen size={24} color={colors.background.primary} />
-                </LinearGradient>
-              )}
-              <View style={styles.episodeInfo}>
-                <Text style={styles.episodeTitle} numberOfLines={2}>{episode.title}</Text>
-                <Text style={styles.episodeSpeaker} numberOfLines={1}>{episode.speaker}</Text>
-                <View style={styles.episodeMeta}>
-                  <Clock size={12} color={colors.text.tertiary} />
-                  <Text style={styles.episodeMetaText}>{calculateDuration(episode)}</Text>
-                  <Text style={styles.episodeMetaDot}>•</Text>
-                  <Text style={styles.episodeMetaText}>{formatDate(episode.publishedAt)}</Text>
-                </View>
-              </View>
-              <View style={styles.episodePlayButton}>
-                <Play size={16} color={colors.primary[500]} />
-              </View>
-            </TouchableOpacity>
+                <Text style={styles.epTitle} numberOfLines={2}>
+                  {ep.title}
+                </Text>
+                <Text style={styles.epMeta}>{episodeMinutes(ep)} min</Text>
+              </TouchableOpacity>
             </FadeInUp>
           ))}
-        </View>
+        </ScrollView>
 
-        {/* Series Grid */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <BookOpen size={20} color={colors.primary[500]} />
-            <Text style={styles.sectionTitle}>Sermon Series</Text>
-          </View>
-          <View style={styles.seriesGrid}>
-            {series.map((s, index) => (
-              <FadeInUp key={s.id} index={index} staggerMs={50}>
+        {featuredSeries ? (
+          <>
+            <Text style={[styles.sectionTitle, { marginHorizontal: spacing.lg, marginTop: spacing.lg }]}>
+              Sermon Series
+            </Text>
+            <FadeInUp>
               <TouchableOpacity
-                style={styles.seriesCard}
-                onPress={() => {
-                  const rootNavigation = navigation.getParent()?.getParent();
-                  if (rootNavigation) {
-                    (rootNavigation as any).navigate('SeriesTab', {
-                      screen: 'SeriesDetail',
-                      params: { seriesId: s.id },
-                    });
-                  }
-                }}
-                activeOpacity={0.95}>
-                {s.imageUrl ? (
-                  <Image
-                    source={{ uri: s.imageUrl }}
-                    style={styles.seriesImage}
-                    resizeMode="cover"
-                  />
+                style={styles.seriesHero}
+                onPress={() => navigation.navigate('SeriesDetail', { seriesId: featuredSeries.id })}
+                activeOpacity={0.95}
+              >
+                {featuredSeries.imageUrl ? (
+                  <Image source={{ uri: featuredSeries.imageUrl }} style={styles.seriesHeroImage} />
                 ) : (
-                  <LinearGradient
-                    colors={gradients.dark}
-                    style={styles.seriesImagePlaceholder}>
-                    <BookOpen size={32} color={colors.gray[400]} />
-                  </LinearGradient>
+                  <LinearGradient colors={['#6B5344', '#2C2416']} style={styles.seriesHeroImage} />
                 )}
-                <LinearGradient
-                  colors={['transparent', 'rgba(0,0,0,0.85)']}
-                  style={styles.seriesOverlay}>
-                  <Text style={styles.seriesTitle} numberOfLines={2}>{s.title}</Text>
+                <LinearGradient colors={['transparent', 'rgba(26,24,20,0.8)']} style={styles.seriesHeroOverlay}>
+                  <View style={styles.partsBadge}>
+                    <Text style={styles.partsBadgeText}>SERIES</Text>
+                  </View>
+                  <Text style={styles.seriesHeroTitle}>{featuredSeries.title}</Text>
+                  <Text style={styles.seriesHeroDesc} numberOfLines={2}>
+                    {featuredSeries.description}
+                  </Text>
                 </LinearGradient>
               </TouchableOpacity>
+            </FadeInUp>
+            {otherSeries.map((s: Series, i) => (
+              <FadeInUp key={s.id} index={i}>
+                <TouchableOpacity
+                  style={[styles.seriesRow, shadows.sm]}
+                  onPress={() => navigation.navigate('SeriesDetail', { seriesId: s.id })}
+                >
+                  {s.imageUrl ? (
+                    <Image source={{ uri: s.imageUrl }} style={styles.seriesThumb} />
+                  ) : (
+                    <View style={[styles.seriesThumb, styles.artFallback]} />
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.seriesRowTitle} numberOfLines={1}>
+                      {s.title}
+                    </Text>
+                    <Text style={styles.seriesRowDesc} numberOfLines={2}>
+                      {s.description}
+                    </Text>
+                  </View>
+                </TouchableOpacity>
               </FadeInUp>
             ))}
-          </View>
-        </View>
+          </>
+        ) : null}
+
+        <View style={{ height: 100 }} />
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background.secondary,
-  },
-  loadingGradient: {
-    flex: 1,
-    paddingHorizontal: spacing.lg,
-    paddingTop: 60,
-  },
-  skeletonHeader: {
-    marginBottom: spacing.xl,
-  },
-  skeletonCards: {
-    flexDirection: 'row',
-    gap: spacing.md,
-    marginBottom: spacing.xl,
-  },
-  skeletonSection: {
-    marginTop: spacing.md,
-  },
-  loadingText: {
-    marginTop: spacing.md,
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.medium,
-    color: colors.text.secondary,
-  },
-  scrollView: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 120,
-  },
-  header: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.xl,
-  },
-  headerContent: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+  container: { flex: 1, backgroundColor: colors.cream },
+  scroll: { paddingBottom: spacing.xl },
+  greeting: {
+    fontFamily: fonts.serif,
+    fontSize: 28,
+    color: colors.text.primary,
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    letterSpacing: -0.3,
   },
   liveBanner: {
     marginHorizontal: spacing.lg,
-    marginTop: -8,
     marginBottom: spacing.md,
-    backgroundColor: '#dc2626',
-    borderRadius: 16,
-    padding: 16,
+    backgroundColor: colors.liveBg,
+    borderRadius: borderRadius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  liveText: {
+    flex: 1,
+    fontFamily: fonts.sansMedium,
+    fontSize: 13,
+    color: colors.liveDeep,
+  },
+  joinBtn: {
+    backgroundColor: colors.liveDeep,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: borderRadius.full,
+  },
+  joinBtnText: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 12,
+    color: colors.cream,
+  },
+  continueCard: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.lg,
+    padding: 12,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
   },
-  liveBannerKicker: {
-    color: '#fff',
-    fontSize: 11,
-    fontWeight: '800',
-    letterSpacing: 0.6,
-  },
-  liveBannerTitle: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  liveBannerCta: {
-    color: '#fff',
-    fontWeight: '700',
-  },
-  searchIconButton: {
-    padding: 4,
-  },
-  greeting: {
-    fontSize: typography.fontSize.sm,
-    color: colors.text.secondary,
-    marginBottom: 4,
-  },
-  title: {
-    fontSize: typography.fontSize['3xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary,
-  },
-  avatar: {
-    width: 48,
-    height: 48,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.background.primary,
-    ...shadows.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  section: {
-    marginTop: spacing.lg,
-    paddingHorizontal: spacing.lg,
-  },
-  sectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: spacing.md,
-    gap: spacing.xs,
-  },
-  sectionTitle: {
-    fontSize: typography.fontSize.xl,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.text.primary,
-  },
-  continueCard: {
-    borderRadius: borderRadius.lg,
-    overflow: 'hidden',
-    ...shadows.lg,
-  },
-  continueGradient: {
-    padding: spacing.lg,
-    minHeight: 180,
-    justifyContent: 'flex-end',
-  },
-  continueContent: {
-    position: 'relative',
-    zIndex: 1,
-  },
-  continueImage: {
-    ...StyleSheet.absoluteFillObject,
-    opacity: 0.15,
-  },
-  continueBadge: {
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.25)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: borderRadius.full,
-    marginBottom: spacing.sm,
-  },
-  continueBadgeText: {
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.background.primary,
-  },
-  continueTitle: {
-    fontSize: typography.fontSize.lg,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.background.primary,
-    marginBottom: 4,
-  },
-  continueSpeaker: {
-    fontSize: typography.fontSize.sm,
-    color: 'rgba(255,255,255,0.9)',
-    marginBottom: spacing.md,
-  },
-  progressBarContainer: {
-    marginBottom: spacing.md,
-  },
-  progressBarBg: {
-    height: 4,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: borderRadius.full,
+  continueArt: { width: 56, height: 56, borderRadius: borderRadius.sm },
+  continueMeta: { flex: 1 },
+  continueTitle: { fontFamily: fonts.serif, fontSize: 16, color: colors.text.primary },
+  continueSpeaker: { fontFamily: fonts.sans, fontSize: 12, color: colors.text.tertiary, marginTop: 2 },
+  continueTrack: {
+    height: 3,
+    backgroundColor: colors.gray[200],
+    borderRadius: 2,
+    marginTop: 8,
     overflow: 'hidden',
   },
-  progressBarFill: {
-    height: '100%',
-    backgroundColor: colors.background.primary,
-    borderRadius: borderRadius.full,
-  },
-  resumeButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.background.primary,
-    paddingVertical: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    borderRadius: borderRadius.full,
-    gap: spacing.xs,
-    alignSelf: 'flex-start',
-  },
-  resumeButtonText: {
-    fontSize: typography.fontSize.sm,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.primary[600],
-  },
-  heroCard: {
-    borderRadius: borderRadius.lg,
-    overflow: 'hidden',
-    ...shadows.xl,
-    backgroundColor: colors.background.primary,
-  },
-  heroImage: {
-    width: '100%',
-    height: 280,
-  },
-  heroImagePlaceholder: {
-    width: '100%',
-    height: 280,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  heroOverlay: {
-    padding: spacing.lg,
-    justifyContent: 'flex-end',
-    minHeight: 160,
-  },
-  heroBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.15)',
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 4,
-    borderRadius: borderRadius.full,
-    gap: 4,
-    marginBottom: spacing.sm,
-  },
-  heroBadgeText: {
-    fontSize: typography.fontSize.xs,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.background.primary,
-    letterSpacing: 0.5,
-  },
-  heroTitle: {
-    fontSize: typography.fontSize['2xl'],
-    fontWeight: typography.fontWeight.bold,
-    color: colors.background.primary,
-    marginBottom: spacing.xs,
-  },
-  heroSpeaker: {
-    fontSize: typography.fontSize.base,
-    color: colors.gray[200],
-    marginBottom: spacing.sm,
-  },
-  heroMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-    marginBottom: spacing.md,
-  },
-  heroMetaText: {
-    fontSize: typography.fontSize.sm,
-    color: colors.gray[300],
-  },
-  heroMetaDot: {
-    fontSize: typography.fontSize.sm,
-    color: colors.gray[400],
-  },
-  heroPlayButton: {
-    width: 56,
-    height: 56,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.background.primary,
-    ...shadows.lg,
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
-  },
-  episodeCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.background.primary,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginBottom: spacing.md,
-    ...shadows.sm,
-  },
-  episodeThumbnail: {
-    width: 64,
-    height: 64,
-    borderRadius: borderRadius.sm,
-  },
-  episodeThumbnailPlaceholder: {
-    width: 64,
-    height: 64,
-    borderRadius: borderRadius.sm,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  episodeInfo: {
-    flex: 1,
-    marginLeft: spacing.md,
-  },
-  episodeTitle: {
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.semibold,
-    color: colors.text.primary,
-    marginBottom: 4,
-  },
-  episodeSpeaker: {
-    fontSize: typography.fontSize.sm,
-    color: colors.text.secondary,
-    marginBottom: spacing.xs,
-  },
-  episodeMeta: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs,
-  },
-  episodeMetaText: {
-    fontSize: typography.fontSize.xs,
-    color: colors.text.tertiary,
-  },
-  episodeMetaDot: {
-    fontSize: typography.fontSize.xs,
-    color: colors.text.tertiary,
-  },
-  episodePlayButton: {
+  continueFill: { height: '100%', backgroundColor: colors.gold },
+  continueLeft: { fontFamily: fonts.sans, fontSize: 11, color: colors.text.tertiary, marginTop: 4 },
+  continuePlay: {
     width: 40,
     height: 40,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.primary[50],
+    borderRadius: 20,
+    backgroundColor: colors.gold,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  seriesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.md,
-  },
-  seriesCard: {
-    width: CARD_WIDTH,
-    height: CARD_WIDTH,
-    borderRadius: borderRadius.md,
+  hero: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    height: 360,
+    borderRadius: borderRadius.xl,
     overflow: 'hidden',
-    ...shadows.md,
   },
-  seriesImage: {
-    width: '100%',
-    height: '100%',
-  },
-  seriesImagePlaceholder: {
-    width: '100%',
-    height: '100%',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  seriesOverlay: {
-    ...StyleSheet.absoluteFillObject,
+  heroImage: { ...StyleSheet.absoluteFillObject, width: '100%', height: '100%' },
+  heroOverlay: {
+    flex: 1,
     justifyContent: 'flex-end',
-    padding: spacing.md,
+    padding: spacing.lg,
   },
-  seriesTitle: {
-    fontSize: typography.fontSize.base,
-    fontWeight: typography.fontWeight.bold,
-    color: colors.background.primary,
+  heroKicker: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 11,
+    letterSpacing: 1.2,
+    color: colors.goldSoft,
+    marginBottom: 8,
   },
-  });
+  heroTitle: {
+    fontFamily: fonts.serifBold,
+    fontSize: 30,
+    color: colors.cream,
+    marginBottom: 4,
+  },
+  heroSpeaker: {
+    fontFamily: fonts.sans,
+    fontSize: 14,
+    color: 'rgba(245,240,233,0.8)',
+    marginBottom: 16,
+  },
+  heroActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  listenBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.goldSoft,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    borderRadius: borderRadius.full,
+  },
+  listenBtnText: { fontFamily: fonts.sansSemiBold, fontSize: 14, color: colors.brown },
+  bookmarkBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(245,240,233,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  sectionHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginHorizontal: spacing.lg,
+    marginBottom: 12,
+  },
+  sectionTitle: {
+    fontFamily: fonts.serif,
+    fontSize: 22,
+    color: colors.text.primary,
+  },
+  seeAll: { fontFamily: fonts.sansMedium, fontSize: 13, color: colors.gold },
+  hRow: { paddingHorizontal: spacing.lg, gap: 14 },
+  epCard: { width: EPISODE_CARD },
+  epArt: { width: EPISODE_CARD, height: EPISODE_CARD, borderRadius: borderRadius.md, marginBottom: 8 },
+  epTitle: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.text.primary, lineHeight: 18 },
+  epMeta: { fontFamily: fonts.sans, fontSize: 12, color: colors.text.tertiary, marginTop: 4 },
+  artFallback: { backgroundColor: colors.creamDark },
+  seriesHero: {
+    marginHorizontal: spacing.lg,
+    marginTop: 12,
+    height: 180,
+    borderRadius: borderRadius.xl,
+    overflow: 'hidden',
+    marginBottom: 12,
+  },
+  seriesHeroImage: { ...StyleSheet.absoluteFillObject },
+  seriesHeroOverlay: { flex: 1, justifyContent: 'flex-end', padding: spacing.md },
+  partsBadge: {
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+    marginBottom: 8,
+  },
+  partsBadgeText: { fontFamily: fonts.sansSemiBold, fontSize: 10, color: colors.cream, letterSpacing: 1 },
+  seriesHeroTitle: { fontFamily: fonts.serifBold, fontSize: 24, color: colors.cream },
+  seriesHeroDesc: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,240,233,0.8)', marginTop: 4 },
+  seriesRow: {
+    marginHorizontal: spacing.lg,
+    marginBottom: 10,
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.lg,
+    padding: 12,
+    flexDirection: 'row',
+    gap: 12,
+  },
+  seriesThumb: { width: 72, height: 72, borderRadius: borderRadius.md },
+  seriesRowTitle: { fontFamily: fonts.serif, fontSize: 16, color: colors.text.primary },
+  seriesRowDesc: { fontFamily: fonts.sans, fontSize: 12, color: colors.text.secondary, marginTop: 4, lineHeight: 17 },
+});

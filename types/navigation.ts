@@ -19,20 +19,31 @@ export type HomeTabParamList = {
   Player: { messageId?: string };
   Comments: { messageId: string };
   Live: undefined;
+  SeriesDetail: { seriesId: string };
 };
 
-export type SeriesTabParamList = {
+export type ExploreTabParamList = {
+  ExploreMain: undefined;
   SeriesMain: undefined;
   SeriesDetail: { seriesId: string };
   MessageDetail: { messageId: string };
   Player: { messageId?: string };
   Comments: { messageId: string };
+  AnnouncementDetail: { announcementId: string };
+  Search: undefined;
 };
 
-export type DevotionalTabParamList = {
+/** @deprecated Use ExploreTabParamList */
+export type SeriesTabParamList = ExploreTabParamList;
+
+export type SpiritualTabParamList = {
+  SpiritualMain: undefined;
   DevotionalMain: undefined;
   DevotionalDetail: { devotionalId: string };
 };
+
+/** @deprecated Use SpiritualTabParamList */
+export type DevotionalTabParamList = SpiritualTabParamList;
 
 export type PrayerTabParamList = {
   PrayerLineMain: undefined;
@@ -48,9 +59,12 @@ export type ProfileTabParamList = {
 
 export type BottomTabParamList = {
   HomeTab: undefined;
-  SeriesTab: undefined;
-  MessagesTab: undefined;
-  PrayerTab: undefined;
-  DevotionalTab: undefined;
+  ExploreTab: undefined;
+  SpiritualTab: undefined;
   ProfileTab: undefined;
+  /** legacy aliases kept for deep links during transition */
+  SeriesTab?: undefined;
+  MessagesTab?: undefined;
+  PrayerTab?: undefined;
+  DevotionalTab?: undefined;
 };

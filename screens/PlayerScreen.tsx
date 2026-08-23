@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet, ActivityIndicator, Share } from 'react-native';
-import { ScreenHeader } from '../components/ScreenHeader';
+import { View, Text, Image, TouchableOpacity, StyleSheet, ActivityIndicator, Share, StatusBar } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { HomeTabParamList, SeriesTabParamList } from '../types/navigation';
@@ -22,7 +22,7 @@ import { getLocalDownload, getLocalPartUrl, hydrateEpisode } from '../services/d
 import { DownloadControl } from '../components/DownloadControl';
 import { savePlaybackPosition, getPlaybackPosition, flushPlaybackPosition } from '../services/playbackPersistence';
 import * as Haptics from 'expo-haptics';
-import { colors } from '../constants/theme';
+import { colors, fonts } from '../constants/theme';
 
 type PlayerScreenNavigationProp = NativeStackNavigationProp<HomeTabParamList | SeriesTabParamList, 'Player'>;
 type PlayerScreenRouteProp = {
@@ -33,6 +33,7 @@ type PlayerScreenRouteProp = {
 
 export function PlayerScreen() {
   const navigation = useNavigation<PlayerScreenNavigationProp>();
+  const insets = useSafeAreaInsets();
   const route = useRoute<PlayerScreenRouteProp>();
   const { messageId } = route.params || {}; // This is the episode ID
   const playbackState = usePlaybackState();
@@ -403,80 +404,68 @@ export function PlayerScreen() {
 
   if (isLoading) {
     return (
-      <View style={styles.container}>
-        <ScreenHeader
-          title="Loading..."
-          onPressBack={() => navigation.goBack()}
-          left={<TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><ChevronDown size={24} color={colors.text.primary} /></TouchableOpacity>}
-        />
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#007AFF" />
-          <Text style={styles.loadingText}>Loading episode...</Text>
-        </View>
+      <View style={[styles.container, styles.loadingContainer]}>
+        <StatusBar barStyle="light-content" />
+        <ActivityIndicator size="large" color={colors.gold} />
+        <Text style={styles.loadingText}>Loading episode...</Text>
       </View>
     );
   }
 
   if (!episode) {
     return (
-      <View style={styles.container}>
-        <ScreenHeader
-          title="No Episode"
-          onPressBack={() => navigation.goBack()}
-          left={<TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><ChevronDown size={24} color={colors.text.primary} /></TouchableOpacity>}
-        />
-        <View style={styles.errorContainer}>
-          <Text style={styles.errorText}>No episode selected</Text>
-        </View>
+      <View style={[styles.container, styles.errorContainer]}>
+        <StatusBar barStyle="light-content" />
+        <Text style={styles.errorText}>No episode selected</Text>
       </View>
     );
   }
 
   return (
     <View style={styles.container}>
-      <ScreenHeader
-        title="Now Playing"
-        onPressBack={() => navigation.goBack()}
-        left={<TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}><ChevronDown size={24} color={colors.text.primary} /></TouchableOpacity>}
-        right={(
-          <View style={styles.headerRight}>
-            <TouchableOpacity
-              onPress={() => episode && Share.share({
+      <StatusBar barStyle="light-content" />
+      <View style={[styles.topBar, { paddingTop: insets.top + 4 }]}>
+        <TouchableOpacity onPress={() => navigation.goBack()} style={styles.backButton}>
+          <ChevronDown size={26} color={colors.cream} />
+        </TouchableOpacity>
+        <View style={styles.topCenter}>
+          <Text style={styles.nowPlaying}>NOW PLAYING</Text>
+          <Text style={styles.topCategory}>Message</Text>
+        </View>
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            onPress={() =>
+              episode &&
+              Share.share({
                 message: `${episode.title} – ${episode.speaker}\nListen on Solution Pastures Podcast`,
                 title: episode.title,
-              })}
-              style={styles.headerIconButton}>
-              <Share2 size={22} color={colors.text.primary} />
-            </TouchableOpacity>
-            <DownloadControl episode={episode} variant="icon" />
-          </View>
-        )}
-      />
+              })
+            }
+            style={styles.headerIconButton}
+          >
+            <Share2 size={20} color={colors.cream} />
+          </TouchableOpacity>
+          <DownloadControl episode={episode} variant="icon" />
+        </View>
+      </View>
 
-      {/* Artwork */}
       <View style={styles.artworkContainer}>
         <View style={styles.artworkWrapper}>
           {episode.imageUrl ? (
-            <Image
-              source={{ uri: episode.imageUrl }}
-              style={styles.artwork}
-              resizeMode="cover"
-            />
+            <Image source={{ uri: episode.imageUrl }} style={styles.artwork} resizeMode="cover" />
           ) : (
             <View style={styles.artworkPlaceholder}>
-              <BookOpen size={48} color={colors.text.tertiary} />
+              <BookOpen size={48} color={colors.gold} />
             </View>
           )}
         </View>
       </View>
 
-      {/* Info */}
       <View style={styles.infoContainer}>
         <Text style={styles.messageTitle}>{episode.title}</Text>
         <Text style={styles.preacher}>{episode.speaker}</Text>
       </View>
 
-      {/* Progress */}
       <View style={styles.progressContainer}>
         <SeekBar
           progress={sliderValue}
@@ -486,50 +475,39 @@ export function PlayerScreen() {
           onSeekStart={handleSliderSlidingStart}
           onSeekEnd={() => setIsSeeking(false)}
           disabled={isLoadingAudio}
-          trackColor={{ false: colors.gray[300], true: colors.primary[500] }}
-          progressColor="#007AFF"
-          thumbColor="#007AFF"
+          trackColor={{ false: colors.gray[700], true: colors.gold }}
+          progressColor={colors.gold}
+          thumbColor={colors.goldSoft}
         />
         <View style={styles.timeContainer}>
           <Text style={styles.timeText}>{formatTime(sliderValue)}</Text>
-          <Text style={styles.timeText}>{formatTime(progress.duration)}</Text>
+          <Text style={styles.timeText}>-{formatTime(Math.max(0, progress.duration - sliderValue))}</Text>
         </View>
       </View>
 
-      {/* Controls */}
       <View style={styles.controlsContainer}>
-        {isLoadingAudio && (
+        {isLoadingAudio ? (
           <View style={styles.loadingAudioContainer}>
-            <ActivityIndicator size="small" color="#007AFF" />
-            <Text style={styles.loadingAudioText}>Loading audio...</Text>
+            <ActivityIndicator color={colors.gold} />
+            <Text style={styles.loadingAudioText}>Loading audio…</Text>
           </View>
-        )}
+        ) : null}
         <View style={styles.mainControls}>
           <TouchableOpacity style={styles.skipButton} onPress={handleSkipPrevious}>
-            <SkipBack size={28} color="#007AFF" />
+            <SkipBack size={28} color={colors.cream} />
           </TouchableOpacity>
-
-          <TouchableOpacity 
-            style={styles.playPauseButton} 
-            onPress={handlePlayPause}
-            disabled={isLoadingAudio}>
+          <TouchableOpacity style={styles.playPauseButton} onPress={handlePlayPause} disabled={isLoadingAudio}>
             {isPlaying ? (
-              <Pause size={32} color="#fff" />
+              <Pause size={32} color={colors.player} fill={colors.player} />
             ) : (
-              <Play size={32} color="#fff" style={{ marginLeft: 4 }} />
+              <Play size={32} color={colors.player} fill={colors.player} style={{ marginLeft: 3 }} />
             )}
           </TouchableOpacity>
-
           <TouchableOpacity style={styles.skipButton} onPress={handleSkipNext}>
-            <SkipForward size={28} color="#007AFF" />
+            <SkipForward size={28} color={colors.cream} />
           </TouchableOpacity>
         </View>
-
         <View style={styles.secondaryControls}>
-          <TouchableOpacity style={styles.secondaryButton}>
-            <BookOpen size={18} color="#007AFF" />
-            <Text style={styles.secondaryButtonText}>Scripture</Text>
-          </TouchableOpacity>
           <TouchableOpacity style={styles.secondaryButton} onPress={handleSpeedChange}>
             <Text style={styles.speedText}>{playbackRate}x</Text>
             <Text style={styles.secondaryButtonText}>Speed</Text>
@@ -537,8 +515,7 @@ export function PlayerScreen() {
         </View>
       </View>
 
-      {/* Up Next - Show next part if available */}
-      {episode.parts && episode.parts.length > 1 && (
+      {episode.parts && episode.parts.length > 1 ? (
         <View style={styles.upNextContainer}>
           <Text style={styles.upNextLabel}>EPISODE PARTS ({episode.parts.length})</Text>
           {episode.parts.map((part, index) => (
@@ -550,190 +527,47 @@ export function PlayerScreen() {
             </View>
           ))}
         </View>
-      )}
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.background.tertiary,
-  },
-  backButton: {
-    padding: 4,
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  headerIconButton: {
-    padding: 4,
-  },
-  artworkContainer: {
-    alignItems: 'center',
-    paddingHorizontal: 40,
-    paddingVertical: 24,
-  },
-  artworkWrapper: {
-    width: '100%',
-    aspectRatio: 1,
-    borderRadius: 24,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 12 },
-    shadowOpacity: 0.2,
-    shadowRadius: 24,
-    elevation: 10,
-  },
-  artwork: {
-    width: '100%',
-    height: '100%',
-  },
-  infoContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 20,
-  },
-  messageTitle: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: colors.text.primary,
-    marginBottom: 6,
-  },
-  preacher: {
-    fontSize: 15,
-    color: 'colors.gray[600]',
-  },
-  progressContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  timeContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 8,
-  },
-  timeText: {
-    fontSize: 12,
-    color: 'colors.gray[600]',
-  },
-  controlsContainer: {
-    paddingHorizontal: 24,
-    paddingBottom: 24,
-  },
-  mainControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 32,
-    marginBottom: 24,
-  },
-  skipButton: {
-    padding: 8,
-  },
-  playPauseButton: {
-    width: 72,
-    height: 72,
-    borderRadius: 36,
-    backgroundColor: '#007AFF',
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#007AFF',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
-  },
-  secondaryControls: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  secondaryButton: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#fff',
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-    borderRadius: 25,
-    paddingVertical: 12,
-  },
-  secondaryButtonText: {
-    fontSize: 14,
-    color: colors.text.primary,
-  },
-  speedText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#007AFF',
-  },
-  upNextContainer: {
-    paddingHorizontal: 24,
-  },
-  upNextLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: 'colors.gray[600]',
-    letterSpacing: 1,
-    marginBottom: 12,
-  },
-  upNextCard: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: colors.gray[200],
-  },
-  upNextTitle: {
-    fontSize: 15,
-    fontWeight: '500',
-    color: colors.text.primary,
-  },
-  upNextInfo: {
-    fontSize: 13,
-    color: 'colors.gray[600]',
-    marginTop: 4,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  loadingText: {
-    marginTop: 16,
-    fontSize: 16,
-    color: 'colors.gray[600]',
-  },
-  errorContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
-  },
-  errorText: {
-    fontSize: 16,
-    color: 'colors.gray[600]',
-  },
-  artworkPlaceholder: {
-    width: '100%',
-    height: '100%',
-    backgroundColor: '#E5E7EB',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingAudioContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    marginBottom: 16,
-  },
-  loadingAudioText: {
-    fontSize: 14,
-    color: 'colors.gray[600]',
-  },
+  container: { flex: 1, backgroundColor: colors.player },
+  topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingBottom: 8 },
+  topCenter: { alignItems: 'center' },
+  nowPlaying: { fontFamily: fonts.sansSemiBold, fontSize: 10, letterSpacing: 1.4, color: colors.gold },
+  topCategory: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,240,233,0.7)', marginTop: 2 },
+  backButton: { padding: 4, width: 44 },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 8, width: 88, justifyContent: 'flex-end' },
+  headerIconButton: { padding: 4 },
+  artworkContainer: { alignItems: 'center', paddingHorizontal: 40, paddingVertical: 20 },
+  artworkWrapper: { width: '100%', aspectRatio: 1, borderRadius: 20, overflow: 'hidden' },
+  artwork: { width: '100%', height: '100%' },
+  infoContainer: { paddingHorizontal: 24, paddingBottom: 16 },
+  messageTitle: { fontFamily: fonts.serifBold, fontSize: 26, color: colors.cream, marginBottom: 6 },
+  preacher: { fontFamily: fonts.sans, fontSize: 15, color: 'rgba(245,240,233,0.65)' },
+  progressContainer: { paddingHorizontal: 24, paddingBottom: 20 },
+  timeContainer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
+  timeText: { fontFamily: fonts.sans, fontSize: 12, color: 'rgba(245,240,233,0.55)' },
+  controlsContainer: { paddingHorizontal: 24, paddingBottom: 24 },
+  mainControls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 36, marginBottom: 20 },
+  skipButton: { padding: 8 },
+  playPauseButton: { width: 76, height: 76, borderRadius: 22, backgroundColor: colors.gold, alignItems: 'center', justifyContent: 'center' },
+  secondaryControls: { flexDirection: 'row', gap: 12 },
+  secondaryButton: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.playerCard, borderRadius: 25, paddingVertical: 12 },
+  secondaryButtonText: { fontFamily: fonts.sans, fontSize: 14, color: colors.cream },
+  speedText: { fontFamily: fonts.sansSemiBold, fontSize: 14, color: colors.gold },
+  upNextContainer: { paddingHorizontal: 24 },
+  upNextLabel: { fontFamily: fonts.sansSemiBold, fontSize: 11, color: 'rgba(245,240,233,0.5)', letterSpacing: 1, marginBottom: 12 },
+  upNextCard: { backgroundColor: colors.playerCard, borderRadius: 12, padding: 16, marginBottom: 8 },
+  upNextTitle: { fontFamily: fonts.sansMedium, fontSize: 15, color: colors.cream },
+  upNextInfo: { fontFamily: fonts.sans, fontSize: 13, color: 'rgba(245,240,233,0.5)', marginTop: 4 },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  loadingText: { marginTop: 16, fontFamily: fonts.sans, fontSize: 16, color: 'rgba(245,240,233,0.6)' },
+  errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
+  errorText: { fontFamily: fonts.sans, fontSize: 16, color: 'rgba(245,240,233,0.6)' },
+  artworkPlaceholder: { width: '100%', height: '100%', backgroundColor: colors.playerCard, justifyContent: 'center', alignItems: 'center' },
+  loadingAudioContainer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginBottom: 16 },
+  loadingAudioText: { fontFamily: fonts.sans, fontSize: 14, color: 'rgba(245,240,233,0.6)' },
 });

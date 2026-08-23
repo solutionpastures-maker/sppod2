@@ -20,7 +20,7 @@ export const playbackHistoryKeys = {
 export function usePlaybackHistory() {
   return useQuery({
     queryKey: playbackHistoryKeys.lists(),
-    queryFn: getPlaybackHistory,
+    queryFn: () => getPlaybackHistory(),
     staleTime: 1 * 60 * 1000, // 1 minute
     gcTime: 5 * 60 * 1000,
   });

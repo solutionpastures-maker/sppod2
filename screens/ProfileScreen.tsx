@@ -16,7 +16,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAuth } from '../contexts/AuthContext';
 import { signOut, updateUserProfile } from '../services/authService';
 import { User, Mail, LogOut, Settings, Bell, Download, ChevronRight } from 'lucide-react-native';
-import { colors } from '../constants/theme';
+import { colors, fonts } from '../constants/theme';
 import { Button } from '../components/ui/Button';
 import type { ProfileTabParamList } from '../types/navigation';
 
@@ -254,7 +254,7 @@ export function ProfileScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: colors.background.secondary,
+    backgroundColor: colors.cream,
   },
   content: {
     padding: 24,
@@ -269,8 +269,8 @@ const styles = StyleSheet.create({
     marginBottom: 32,
   },
   title: {
+    fontFamily: fonts.serif,
     fontSize: 32,
-    fontWeight: 'bold',
     color: colors.text.primary,
   },
   section: {

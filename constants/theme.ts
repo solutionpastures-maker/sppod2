@@ -1,92 +1,108 @@
 /**
- * Modern Design System
- * Elegant color palette and design tokens
+ * Solution Pastures design system
+ * Warm cream, muted gold, editorial serif + clean sans
  */
 
 export const colors = {
-  // Primary brand colors - Rich blue/purple gradient
+  cream: '#F5F0E9',
+  creamDark: '#EDE6DB',
+  gold: '#B8956C',
+  goldSoft: '#D4B896',
+  goldMuted: '#C4A574',
+  brown: '#4A3728',
+  brownSoft: '#6B5344',
+  ink: '#2C2416',
+  live: '#C45C5C',
+  liveBg: '#F5E0E0',
+  liveDeep: '#8B3A3A',
+  player: '#1A1814',
+  playerCard: '#25221C',
+
   primary: {
-    50: '#F0F4FF',
-    100: '#E0E9FF',
-    200: '#C7D7FE',
-    300: '#A4BCFD',
-    400: '#8098F9',
-    500: '#6366F1', // Main brand color
-    600: '#4F46E5',
-    700: '#4338CA',
-    800: '#3730A3',
-    900: '#312E81',
+    50: '#F8F4EE',
+    100: '#EDE6DB',
+    200: '#D4B896',
+    300: '#C4A574',
+    400: '#B8956C',
+    500: '#A67C52',
+    600: '#8B6640',
+    700: '#6B4F32',
+    800: '#4A3728',
+    900: '#2C2416',
   },
-  
-  // Accent colors - Warm coral/pink
+
   accent: {
-    50: '#FFF1F2',
-    100: '#FFE4E6',
-    200: '#FECDD3',
-    300: '#FDA4AF',
-    400: '#FB7185',
-    500: '#F43F5E',
-    600: '#E11D48',
-    700: '#BE123C',
-    800: '#9F1239',
-    900: '#881337',
+    50: '#FBF6EF',
+    100: '#F5EBD9',
+    200: '#E8D4B0',
+    300: '#D4B896',
+    400: '#C4A574',
+    500: '#B8956C',
+    600: '#A67C52',
+    700: '#8B6640',
+    800: '#6B4F32',
+    900: '#4A3728',
   },
-  
-  // Neutral grays
+
   gray: {
-    50: '#FAFAFA',
-    100: '#F5F5F5',
-    200: '#E5E5E5',
-    300: '#D4D4D4',
-    400: '#A3A3A3',
-    500: '#737373',
-    600: '#525252',
-    700: '#404040',
-    800: '#262626',
-    900: '#171717',
+    50: '#FAF8F5',
+    100: '#F5F0E9',
+    200: '#E8E0D4',
+    300: '#D4C9B8',
+    400: '#B0A090',
+    500: '#8A7A6A',
+    600: '#6B5D4F',
+    700: '#4A4035',
+    800: '#2C2416',
+    900: '#1A1814',
   },
-  
-  // Semantic colors
-  success: '#10B981',
-  warning: '#F59E0B',
-  error: '#EF4444',
-  info: '#3B82F6',
-  
-  // Background colors
+
+  success: '#5A8F6B',
+  warning: '#C49A3C',
+  error: '#C45C5C',
+  info: '#6B8A9F',
+
   background: {
-    primary: '#FFFFFF',
-    secondary: '#F8FAFC',
-    tertiary: '#F1F5F9',
+    primary: '#F5F0E9',
+    secondary: '#FAF8F5',
+    tertiary: '#EDE6DB',
+    card: '#FFFFFF',
   },
-  
-  // Text colors
+
   text: {
-    primary: '#0F172A',
-    secondary: '#475569',
-    tertiary: '#94A3B8',
-    inverse: '#FFFFFF',
+    primary: '#2C2416',
+    secondary: '#6B5D4F',
+    tertiary: '#8A7A6A',
+    inverse: '#FAF8F5',
+    gold: '#B8956C',
   },
-  
-  // Overlay
-  overlay: 'rgba(0, 0, 0, 0.5)',
-  overlayLight: 'rgba(0, 0, 0, 0.3)',
+
+  overlay: 'rgba(44, 36, 22, 0.55)',
+  overlayLight: 'rgba(44, 36, 22, 0.28)',
+};
+
+export const fonts = {
+  serif: 'PlayfairDisplay_600SemiBold',
+  serifBold: 'PlayfairDisplay_700Bold',
+  serifRegular: 'PlayfairDisplay_400Regular',
+  sans: 'DMSans_400Regular',
+  sansMedium: 'DMSans_500Medium',
+  sansSemiBold: 'DMSans_600SemiBold',
+  sansBold: 'DMSans_700Bold',
 };
 
 export const typography = {
-  // Font sizes
   fontSize: {
-    xs: 12,
-    sm: 14,
-    base: 16,
-    lg: 18,
+    xs: 11,
+    sm: 13,
+    base: 15,
+    lg: 17,
     xl: 20,
     '2xl': 24,
     '3xl': 30,
     '4xl': 36,
-    '5xl': 48,
+    '5xl': 44,
   },
-  
-  // Font weights
   fontWeight: {
     normal: '400' as const,
     medium: '500' as const,
@@ -94,12 +110,10 @@ export const typography = {
     bold: '700' as const,
     extrabold: '800' as const,
   },
-  
-  // Line heights
   lineHeight: {
-    tight: 1.25,
-    normal: 1.5,
-    relaxed: 1.75,
+    tight: 1.2,
+    normal: 1.45,
+    relaxed: 1.7,
   },
 };
 
@@ -117,58 +131,65 @@ export const borderRadius = {
   sm: 8,
   md: 12,
   lg: 16,
-  xl: 24,
+  xl: 20,
   full: 9999,
 };
 
 export const shadows = {
   sm: {
-    shadowColor: '#000',
+    shadowColor: '#2C2416',
     shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 2,
+    shadowOpacity: 0.06,
+    shadowRadius: 3,
     elevation: 1,
   },
   md: {
-    shadowColor: '#000',
+    shadowColor: '#2C2416',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.08,
-    shadowRadius: 8,
+    shadowRadius: 10,
     elevation: 3,
   },
   lg: {
-    shadowColor: '#000',
+    shadowColor: '#2C2416',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 16,
     elevation: 5,
   },
   xl: {
-    shadowColor: '#000',
+    shadowColor: '#2C2416',
     shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.15,
+    shadowOpacity: 0.14,
     shadowRadius: 24,
     elevation: 8,
   },
 };
 
-// Gradient presets
 export const gradients = {
-  primary: ['#6366F1', '#8B5CF6'],
-  accent: ['#F43F5E', '#FB7185'],
-  sunset: ['#F59E0B', '#EF4444'],
-  ocean: ['#06B6D4', '#3B82F6'],
-  dark: ['#1F2937', '#111827'],
+  primary: ['#B8956C', '#A67C52'],
+  accent: ['#D4B896', '#B8956C'],
+  cream: ['#F5F0E9', '#EDE6DB'],
+  hero: ['rgba(26,24,20,0.15)', 'rgba(26,24,20,0.72)'],
+  dark: ['#2C2416', '#1A1814'],
+  live: ['#F5E0E0', '#EDD0D0'],
+};
+
+export const motion = {
+  easeOut: { duration: 380 },
+  fast: { duration: 180 },
+  press: 0.97,
 };
 
 export const theme = {
   colors,
+  fonts,
   typography,
   spacing,
   borderRadius,
   shadows,
   gradients,
+  motion,
 };
 
 export default theme;
-
