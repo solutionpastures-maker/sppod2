@@ -1,9 +1,10 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
   Text,
   ActivityIndicator,
   StyleSheet,
+  NativeModules,
 } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -11,7 +12,6 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import {
-  useFonts,
   PlayfairDisplay_400Regular,
   PlayfairDisplay_600SemiBold,
   PlayfairDisplay_700Bold,
@@ -44,19 +44,50 @@ const queryClient = new QueryClient({
   },
 });
 
+const FONT_MAP = {
+  PlayfairDisplay_400Regular,
+  PlayfairDisplay_600SemiBold,
+  PlayfairDisplay_700Bold,
+  DMSans_400Regular,
+  DMSans_500Medium,
+  DMSans_600SemiBold,
+  DMSans_700Bold,
+};
+
+async function loadAppFonts() {
+  // Older development builds predate expo-font; skip instead of crashing.
+  if (!NativeModules.ExpoFontLoader) {
+    console.warn(
+      'ExpoFontLoader missing — using system fonts. Rebuild the development client to enable Playfair / DM Sans.'
+    );
+    return;
+  }
+  // Dynamic import so expo-font is not evaluated when the native module is absent.
+  const Font = await import('expo-font');
+  await Font.loadAsync(FONT_MAP);
+}
+
 export default function App() {
   const [servicesReady, setServicesReady] = useState(false);
-  const [fontsLoaded] = useFonts({
-    PlayfairDisplay_400Regular,
-    PlayfairDisplay_600SemiBold,
-    PlayfairDisplay_700Bold,
-    DMSans_400Regular,
-    DMSans_500Medium,
-    DMSans_600SemiBold,
-    DMSans_700Bold,
-  });
+  const [fontsReady, setFontsReady] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        await loadAppFonts();
+      } catch (error) {
+        console.warn('Font load failed; continuing with system fonts.', error);
+      } finally {
+        if (!cancelled) setFontsReady(true);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
     const initializeServices = async () => {
       try {
         await setupTrackPlayer();
@@ -71,12 +102,12 @@ export default function App() {
   }, []);
 
   const onLayoutRootView = useCallback(async () => {
-    if (fontsLoaded && servicesReady) {
+    if (fontsReady && servicesReady) {
       await SplashScreen.hideAsync().catch(() => undefined);
     }
-  }, [fontsLoaded, servicesReady]);
+  }, [fontsReady, servicesReady]);
 
-  if (!fontsLoaded || !servicesReady) {
+  if (!fontsReady || !servicesReady) {
     return (
       <View style={styles.boot}>
         <ActivityIndicator color={colors.gold} />
