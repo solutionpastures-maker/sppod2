@@ -14,6 +14,15 @@ export interface Devotional {
   imageUrl?: string;
 }
 
+function parsePublishedAt(value: unknown): Date {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) return value;
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = new Date(value.trim());
+    if (!Number.isNaN(parsed.getTime())) return parsed;
+  }
+  return new Date();
+}
+
 /**
  * Get all devotionals, ordered by published date
  */
@@ -33,9 +42,9 @@ export const getDevotionals = async (): Promise<Devotional[]> => {
       id: item.id,
       title: item.title,
       content: item.content,
-      verse: item.verse,
+      verse: item.verse || item.verse_reference || item.verse_text,
       author: item.author,
-      publishedAt: new Date(item.published_at),
+      publishedAt: parsePublishedAt(item.published_at || item.date),
       imageUrl: item.image_url,
     }));
   } catch (error) {
@@ -71,9 +80,9 @@ export const getTodaysDevotional = async (): Promise<Devotional | null> => {
       id: data.id,
       title: data.title,
       content: data.content,
-      verse: data.verse,
+      verse: data.verse || data.verse_reference || data.verse_text,
       author: data.author,
-      publishedAt: new Date(data.published_at),
+      publishedAt: parsePublishedAt(data.published_at || data.date),
       imageUrl: data.image_url,
     };
   } catch (error) {
@@ -107,9 +116,9 @@ export const getDevotionalById = async (id: string): Promise<Devotional | null> 
       id: data.id,
       title: data.title,
       content: data.content,
-      verse: data.verse,
+      verse: data.verse || data.verse_reference || data.verse_text,
       author: data.author,
-      publishedAt: new Date(data.published_at),
+      publishedAt: parsePublishedAt(data.published_at || data.date),
       imageUrl: data.image_url,
     };
   } catch (error) {

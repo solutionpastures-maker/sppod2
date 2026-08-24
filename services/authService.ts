@@ -111,10 +111,16 @@ export const requestPasswordSetup = async (email: string): Promise<void> => {
 export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
   try {
     const byAuth = await supabase.from('user_profiles').select('*').eq('auth_user_id', uid).maybeSingle();
-    const data = byAuth.data
-      ? byAuth.data
-      : (await supabase.from('user_profiles').select('*').eq('firebase_uid', uid).maybeSingle()).data;
-
+    if (byAuth.error) {
+      console.error('Error getting user profile by auth_user_id:', byAuth.error.message);
+    }
+    const fallback = byAuth.data
+      ? null
+      : await supabase.from('user_profiles').select('*').eq('firebase_uid', uid).maybeSingle();
+    if (fallback?.error) {
+      console.error('Error getting user profile by firebase_uid:', fallback.error.message);
+    }
+    const data = byAuth.data ?? fallback?.data;
     if (!data) return null;
 
     return {

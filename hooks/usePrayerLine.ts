@@ -45,8 +45,15 @@ export function usePrayerLineComments() {
 export function useCreatePrayerRequest() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ text, isAnonymous }: { text: string; isAnonymous?: boolean }) =>
-      createPrayerRequest(text, isAnonymous),
+    mutationFn: ({
+      text,
+      isAnonymous,
+      isPublic,
+    }: {
+      text: string;
+      isAnonymous?: boolean;
+      isPublic?: boolean;
+    }) => createPrayerRequest(text, isAnonymous, isPublic),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: prayerLineKeys.requests() });
     },

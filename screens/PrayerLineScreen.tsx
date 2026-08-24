@@ -17,16 +17,9 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
-import {
-  Video,
-  Clock,
-  HandHeart,
-  MessageCircle,
-  Send,
-  Bell,
-  Calendar,
-} from 'lucide-react-native';
+import { ChevronLeft, Video, Clock, HandHeart, MessageCircle, Send, Bell, Calendar } from 'lucide-react-native';
 import { useQueryClient } from '@tanstack/react-query';
+import { useNavigation } from '@react-navigation/native';
 import { useAuth } from '../contexts/AuthContext';
 import {
   usePrayerLineConfig,
@@ -82,6 +75,7 @@ function getInitials(name: string): string {
 }
 
 export function PrayerLineScreen() {
+  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const { user } = useAuth();
@@ -190,7 +184,7 @@ export function PrayerLineScreen() {
 
     try {
       if (activeTab === 'requests') {
-        await createRequest.mutateAsync({ text: inputText.trim(), isAnonymous });
+        await createRequest.mutateAsync({ text: inputText.trim(), isAnonymous, isPublic: true });
       } else {
         await createComment.mutateAsync(inputText.trim());
       }
@@ -250,6 +244,9 @@ export function PrayerLineScreen() {
           colors={[colors.primary[50], colors.background.secondary]}
           style={[styles.headerGradient, { paddingTop: insets.top }]}>
           <View style={styles.header}>
+            <TouchableOpacity onPress={() => navigation.goBack()} hitSlop={12} style={{ marginRight: 8 }}>
+              <ChevronLeft size={24} color={colors.text.primary} />
+            </TouchableOpacity>
             <View>
               <Text style={styles.headerSubtitle}>Pray together</Text>
               <Text style={styles.title}>Prayer Line</Text>

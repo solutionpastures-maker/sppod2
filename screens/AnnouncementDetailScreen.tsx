@@ -1,21 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import {
-  View,
-  Text,
-  ScrollView,
-  StyleSheet,
-} from 'react-native';
+import { View, Text, ScrollView, StyleSheet } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
-import { Pin, Calendar } from 'lucide-react-native';
+import { Pin, Calendar, MapPin, Clock, Sparkles } from 'lucide-react-native';
 import { ScreenHeader } from '../components/ScreenHeader';
-import { getAnnouncementById } from '../services/announcementsService';
+import { getAnnouncementById, dayLabel } from '../services/announcementsService';
 import { Announcement } from '../types/models';
+import { colors, fonts, spacing, borderRadius, shadows } from '../constants/theme';
+import { EventAttendButtons } from '../components/EventAttendButtons';
 
 type AnnouncementDetailRouteProp = {
   key: string;
   name: 'AnnouncementDetail';
   params: { announcementId: string };
 };
+
+function formatWhen(iso?: string | null) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
 
 export function AnnouncementDetailScreen() {
   const navigation = useNavigation();
@@ -42,8 +52,9 @@ export function AnnouncementDetailScreen() {
   if (isLoading) {
     return (
       <View style={styles.container}>
+        <ScreenHeader title="Announcement" onPressBack={() => navigation.goBack()} />
         <View style={styles.loadingContainer}>
-          <Text style={styles.loadingText}>Loading...</Text>
+          <Text style={styles.loadingText}>Loading…</Text>
         </View>
       </View>
     );
@@ -52,6 +63,7 @@ export function AnnouncementDetailScreen() {
   if (!announcement) {
     return (
       <View style={styles.container}>
+        <ScreenHeader title="Announcement" onPressBack={() => navigation.goBack()} />
         <View style={styles.loadingContainer}>
           <Text style={styles.errorText}>Announcement not found</Text>
         </View>
@@ -59,112 +71,171 @@ export function AnnouncementDetailScreen() {
     );
   }
 
-  const formatDate = (date: Date) => {
-    return date.toLocaleDateString('en-US', {
-      weekday: 'long',
-      year: 'numeric',
-      month: 'long',
-      day: 'numeric',
-    });
-  };
+  const isWeekly = announcement.type === 'weekly' && (announcement.days?.length || 0) > 0;
 
   return (
     <View style={styles.container}>
-      <ScreenHeader title="Announcement" onPressBack={() => navigation.goBack()} />
+      <ScreenHeader
+        title={isWeekly ? 'This week' : 'Announcement'}
+        onPressBack={() => navigation.goBack()}
+      />
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.content}>
         <View style={styles.header}>
-          {announcement.pinned && (
-          <View style={styles.pinnedBadge}>
-            <Pin size={14} color="#f59e0b" fill="#f59e0b" />
-            <Text style={styles.pinnedText}>Pinned</Text>
+          <View style={styles.badgeRow}>
+            {announcement.pinned ? (
+              <View style={styles.pinnedBadge}>
+                <Pin size={12} color={colors.warning} fill={colors.warning} />
+                <Text style={styles.pinnedText}>Pinned</Text>
+              </View>
+            ) : null}
+            <View style={[styles.typeBadge, isWeekly ? styles.typeWeekly : styles.typeSpecial]}>
+              <Sparkles size={12} color={isWeekly ? colors.brown : colors.liveDeep} />
+              <Text style={[styles.typeText, isWeekly ? styles.typeTextWeekly : styles.typeTextSpecial]}>
+                {isWeekly ? 'Weekly activities' : 'Special'}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.title}>{announcement.title}</Text>
+          <View style={styles.dateContainer}>
+            <Calendar size={16} color={colors.text.tertiary} />
+            <Text style={styles.date}>
+              {announcement.weekStart
+                ? `Week of ${new Date(announcement.weekStart + 'T12:00:00').toLocaleDateString('en-US', {
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}`
+                : announcement.scheduledAt.toLocaleDateString('en-US', {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                    year: 'numeric',
+                  })}
+            </Text>
+          </View>
+        </View>
+
+        {isWeekly ? (
+          <View style={styles.daysList}>
+            {announcement.days!.map((day) => {
+              const when = formatWhen(day.startsAt);
+              return (
+                <View key={day.day} style={[styles.dayCard, shadows.sm]}>
+                  <Text style={styles.dayName}>{dayLabel(day.day)}</Text>
+                  <Text style={styles.dayText}>{day.text}</Text>
+                  {when || day.location ? (
+                    <View style={styles.metaRow}>
+                      {when ? (
+                        <View style={styles.metaChip}>
+                          <Clock size={12} color={colors.gold} />
+                          <Text style={styles.metaText}>{when}</Text>
+                        </View>
+                      ) : null}
+                      {day.location ? (
+                        <View style={styles.metaChip}>
+                          <MapPin size={12} color={colors.gold} />
+                          <Text style={styles.metaText}>{day.location}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                  ) : null}
+                  <EventAttendButtons announcementId={announcement.id} day={day.day} />
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <View style={[styles.specialCard, shadows.sm]}>
+            <Text style={styles.specialBody}>{announcement.body}</Text>
+            <EventAttendButtons announcementId={announcement.id} day="special" />
           </View>
         )}
-        <Text style={styles.title}>{announcement.title}</Text>
-        <View style={styles.dateContainer}>
-          <Calendar size={16} color="#6b7280" />
-          <Text style={styles.date}>{formatDate(announcement.scheduledAt)}</Text>
-        </View>
-      </View>
-
-        <View style={styles.body}>
-          <Text style={styles.bodyText}>{announcement.body}</Text>
-        </View>
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#F8F9FA',
-  },
-  scrollView: {
-    flex: 1,
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  loadingText: {
-    fontSize: 16,
-    color: '#6b7280',
-  },
-  errorText: {
-    fontSize: 16,
-    color: '#ef4444',
-  },
-  content: {
-    padding: 24,
-    paddingBottom: 100,
-  },
-  header: {
-    marginBottom: 24,
-  },
+  container: { flex: 1, backgroundColor: colors.cream },
+  scrollView: { flex: 1 },
+  loadingContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  loadingText: { fontFamily: fonts.sans, fontSize: 16, color: colors.text.tertiary },
+  errorText: { fontFamily: fonts.sans, fontSize: 16, color: colors.error },
+  content: { padding: spacing.lg, paddingBottom: 100 },
+  header: { marginBottom: spacing.lg },
+  badgeRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   pinnedBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     backgroundColor: '#fffbeb',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
     borderRadius: 20,
-    marginBottom: 12,
-    gap: 6,
+    gap: 5,
   },
-  pinnedText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#f59e0b',
-  },
-  title: {
-    fontSize: 28,
-    fontWeight: 'bold',
-    color: '#1A1A1A',
-    marginBottom: 16,
-    lineHeight: 36,
-  },
-  dateContainer: {
+  pinnedText: { fontFamily: fonts.sansSemiBold, fontSize: 11, color: colors.warning },
+  typeBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    gap: 5,
   },
-  date: {
-    fontSize: 14,
-    color: '#6b7280',
+  typeWeekly: { backgroundColor: colors.creamDark },
+  typeSpecial: { backgroundColor: colors.liveBg },
+  typeText: { fontFamily: fonts.sansSemiBold, fontSize: 11 },
+  typeTextWeekly: { color: colors.brown },
+  typeTextSpecial: { color: colors.liveDeep },
+  title: {
+    fontFamily: fonts.serif,
+    fontSize: 28,
+    color: colors.text.primary,
+    marginBottom: 12,
+    lineHeight: 34,
   },
-  body: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
+  dateContainer: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  date: { fontFamily: fonts.sans, fontSize: 14, color: colors.text.tertiary },
+  daysList: { gap: 10 },
+  dayCard: {
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.lg,
+    padding: 16,
+  },
+  dayName: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 12,
+    letterSpacing: 0.6,
+    color: colors.gold,
+    textTransform: 'uppercase',
+    marginBottom: 6,
+  },
+  dayText: {
+    fontFamily: fonts.serif,
+    fontSize: 18,
+    color: colors.text.primary,
+    lineHeight: 24,
+  },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  metaChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: colors.creamDark,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: borderRadius.full,
+  },
+  metaText: { fontFamily: fonts.sansMedium, fontSize: 12, color: colors.brown },
+  specialCard: {
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.xl,
     padding: 20,
-    borderWidth: 1,
-    borderColor: '#E5E5E5',
   },
-  bodyText: {
+  specialBody: {
+    fontFamily: fonts.sans,
     fontSize: 16,
     lineHeight: 26,
-    color: '#4B5563',
+    color: colors.text.secondary,
   },
 });
-

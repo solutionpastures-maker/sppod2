@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -17,14 +18,9 @@ import { signUp } from '../services/authService';
 import { Mail, Lock, User, Eye, EyeOff } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { Button } from '../components/ui/Button';
+import type { ProfileTabParamList } from '../types/navigation';
 
-type AuthStackParamList = {
-  Login: undefined;
-  Signup: undefined;
-  ForgotPassword: undefined;
-};
-
-type SignupScreenNavigationProp = NativeStackNavigationProp<AuthStackParamList, 'Signup'>;
+type SignupScreenNavigationProp = NativeStackNavigationProp<ProfileTabParamList, 'Signup'>;
 
 export function SignupScreen() {
   const navigation = useNavigation<SignupScreenNavigationProp>();
@@ -66,7 +62,10 @@ export function SignupScreen() {
 
     try {
       await signUp(email.trim(), password, name.trim());
-      // Navigation will be handled by AuthNavigator based on auth state
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'ProfileMain' }],
+      });
     } catch (err: any) {
       setError(err.message || 'Failed to create account. Please try again.');
     } finally {
@@ -83,6 +82,7 @@ export function SignupScreen() {
         keyboardShouldPersistTaps="handled">
         <View style={[styles.content, { paddingTop: insets.top + 24 }]}>
           <View style={styles.header}>
+            <Image source={require('../assets/logo.png')} style={styles.logo} resizeMode="contain" />
             <Text style={styles.title}>Create Account</Text>
             <Text style={styles.subtitle}>Sign up to get started</Text>
           </View>
@@ -200,6 +200,11 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 40,
+  },
+  logo: {
+    width: 64,
+    height: 64,
+    marginBottom: 16,
   },
   title: {
     fontSize: 32,

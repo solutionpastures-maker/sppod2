@@ -39,8 +39,15 @@ export function LiveScreen() {
   const isPlaying = playback.state === State.Playing;
 
   const startLive = async () => {
-    if (!service?.hlsUrl) {
-      Alert.alert('Stream not ready', 'The church stream URL has not been set yet.');
+    if (!service) return;
+    const streamUrl = service.isLive ? service.hlsUrl : service.recordingUrl;
+    if (!streamUrl) {
+      Alert.alert(
+        service.isLive ? 'Stream not ready' : 'Not live yet',
+        service.isLive
+          ? 'The church stream URL has not been set yet.'
+          : 'Open this screen on Tuesday when teaching starts. We will also notify you from the bell.'
+      );
       return;
     }
     setStarting(true);
@@ -48,10 +55,10 @@ export function LiveScreen() {
       await TrackPlayer.reset();
       await TrackPlayer.add({
         id: LIVE_TRACK_ID,
-        url: service.hlsUrl,
+        url: streamUrl,
         title: service.title,
         artist: service.speaker || 'Fountain Gate Chapel',
-        isLiveStream: true,
+        isLiveStream: Boolean(service.isLive),
       });
       await TrackPlayer.play();
     } catch {
@@ -123,9 +130,9 @@ export function LiveScreen() {
             <ActivityIndicator color={colors.primary[500]} />
           ) : (
             <TouchableOpacity
-              style={[styles.listenButton, !service?.isLive && styles.listenDisabled]}
+              style={[styles.listenButton, !service?.isLive && !service?.recordingUrl && styles.listenDisabled]}
               onPress={toggle}
-              disabled={!service?.isLive || starting}>
+              disabled={(!service?.isLive && !service?.recordingUrl) || starting}>
               {starting ? (
                 <ActivityIndicator color="#fff" />
               ) : isPlaying ? (
@@ -134,7 +141,21 @@ export function LiveScreen() {
                 <Play size={20} color="#fff" />
               )}
               <Text style={styles.listenText}>
-                {!service?.isLive ? 'Not live yet' : isPlaying ? 'Pause' : 'Listen live'}
+                {service?.isLive
+                  ? isPlaying
+                    ? 'Pause'
+                    : 'Listen live'
+                  : service?.recordingUrl
+                    ? isPlaying
+                      ? 'Pause'
+                      : 'Play last teaching'
+                    : service?.scheduledStart
+                      ? `Starts ${service.scheduledStart.toLocaleString('en-US', {
+                          weekday: 'long',
+                          hour: 'numeric',
+                          minute: '2-digit',
+                        })}`
+                      : 'Not live yet'}
               </Text>
             </TouchableOpacity>
           )}

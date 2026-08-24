@@ -3,8 +3,8 @@ import { NavigationContainer } from '@react-navigation/native';
 import { View, ActivityIndicator, StyleSheet } from 'react-native';
 import { useAuth } from '../contexts/AuthContext';
 import { TabNavigator } from './TabNavigator';
-import { AuthNavigator } from './AuthNavigator';
 import { OfflineBanner } from '../components/OfflineBanner';
+import { NotificationListener } from '../components/NotificationListener';
 
 export function AppNavigator() {
   const { loading } = useAuth();
@@ -27,6 +27,7 @@ export function AppNavigator() {
     <NavigationContainer>
       <View style={styles.container}>
         <OfflineBanner />
+        <NotificationListener />
         <TabNavigator />
       </View>
     </NavigationContainer>

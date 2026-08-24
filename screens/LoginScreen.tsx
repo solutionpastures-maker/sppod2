@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   ScrollView,
+  Image,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -17,14 +18,9 @@ import { signIn } from '../services/authService';
 import { Mail, Lock, Eye, EyeOff } from 'lucide-react-native';
 import { colors } from '../constants/theme';
 import { Button } from '../components/ui/Button';
+import type { ProfileTabParamList } from '../types/navigation';
 
-type AuthStackParamList = {
-  Login: undefined;
-  Signup: undefined;
-  ForgotPassword: undefined;
-};
-
-type LoginScreenNavigationProp = NativeStackNavigationProp<AuthStackParamList, 'Login'>;
+type LoginScreenNavigationProp = NativeStackNavigationProp<ProfileTabParamList, 'Login'>;
 
 export function LoginScreen() {
   const navigation = useNavigation<LoginScreenNavigationProp>();
@@ -46,7 +42,10 @@ export function LoginScreen() {
 
     try {
       await signIn(email.trim(), password);
-      // Navigation will be handled by AuthNavigator based on auth state
+      navigation.reset({
+        index: 0,
+        routes: [{ name: 'ProfileMain' }],
+      });
     } catch (err: any) {
       setError(err.message || 'Failed to sign in. Please try again.');
     } finally {
@@ -63,6 +62,7 @@ export function LoginScreen() {
         keyboardShouldPersistTaps="handled">
         <View style={[styles.content, { paddingTop: insets.top + 24 }]}>
           <View style={styles.header}>
+            <Image source={require('../assets/logo.png')} style={styles.logo} resizeMode="contain" />
             <Text style={styles.title}>Welcome Back</Text>
             <Text style={styles.subtitle}>Sign in to continue</Text>
           </View>
@@ -148,6 +148,11 @@ const styles = StyleSheet.create({
   },
   header: {
     marginBottom: 40,
+  },
+  logo: {
+    width: 64,
+    height: 64,
+    marginBottom: 16,
   },
   title: {
     fontSize: 32,

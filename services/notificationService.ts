@@ -1,27 +1,29 @@
-import { Platform } from 'react-native';
+import { Platform, Vibration } from 'react-native';
 import { Announcement, PrayerLineConfig } from '../types/models';
 
-// Lazy import to avoid errors if native module isn't available
+// Lazy import — older/dev clients may lack the native module
 let Notifications: any = null;
 let notificationsAvailable = false;
 
-// Try to import and initialize notifications
-// This will fail gracefully if the native module isn't available
+const ANDROID_CHANNELS = {
+  announcements: 'announcements_v2',
+  prayerLine: 'prayer_line_v2',
+  hub: 'church_hub_v2',
+} as const;
+
 try {
-  // Use require to handle missing native module gracefully
-  // The error might be thrown during module evaluation or when accessing native methods
   const notificationsModule = require('expo-notifications');
-  
-  // Check if the module has the expected methods
+
   if (notificationsModule && typeof notificationsModule.setNotificationHandler === 'function') {
     Notifications = notificationsModule;
     notificationsAvailable = true;
 
-    // Configure notification behavior
     try {
       Notifications.setNotificationHandler({
         handleNotification: async () => ({
           shouldShowAlert: true,
+          shouldShowBanner: true,
+          shouldShowList: true,
           shouldPlaySound: true,
           shouldSetBadge: true,
         }),
@@ -36,14 +38,126 @@ try {
     notificationsAvailable = false;
   }
 } catch (error: any) {
-  // Catch any errors during module loading or initialization
-  console.warn('expo-notifications native module not available (requires development build). Error:', error?.message || error);
+  console.warn(
+    'expo-notifications native module not available (requires development build). Error:',
+    error?.message || error
+  );
   notificationsAvailable = false;
   Notifications = null;
 }
 
+function withSound(content: Record<string, unknown>) {
+  return {
+    ...content,
+    sound: 'default',
+    ...(Platform.OS === 'android'
+      ? { priority: Notifications?.AndroidNotificationPriority?.HIGH }
+      : {}),
+  };
+}
+
+/** Current expo-notifications date trigger shape (Date alone is deprecated). */
+function dateTrigger(when: Date, channelId?: string) {
+  return {
+    type: 'date' as const,
+    date: when.getTime(),
+    ...(Platform.OS === 'android' ? { channelId: channelId || ANDROID_CHANNELS.hub } : {}),
+  };
+}
+
 /**
- * Request notification permissions
+ * Prefer time-interval for events in the next day — Android is more reliable
+ * with intervals than distant calendar/date alarms for short tests.
+ */
+function triggerFor(when: Date, channelId?: string) {
+  const ms = when.getTime() - Date.now();
+  if (ms <= 0) return null;
+  const channel =
+    Platform.OS === 'android' ? { channelId: channelId || ANDROID_CHANNELS.hub } : {};
+
+  if (ms <= 24 * 60 * 60 * 1000) {
+    return {
+      type: 'timeInterval' as const,
+      seconds: Math.max(1, Math.ceil(ms / 1000)),
+      repeats: false,
+      ...channel,
+    };
+  }
+
+  return dateTrigger(when, channelId);
+}
+
+async function scheduleAt(
+  identifier: string,
+  content: Record<string, unknown>,
+  when: Date,
+  channelId?: string
+): Promise<boolean> {
+  if (!notificationsAvailable || !Notifications) return false;
+  const trigger = triggerFor(when, channelId);
+  if (!trigger) return false;
+  await Notifications.scheduleNotificationAsync({
+    identifier,
+    content: withSound(content),
+    trigger,
+  });
+  return true;
+}
+
+async function cancelScheduledIds(ids: string[]): Promise<void> {
+  if (!notificationsAvailable || !Notifications) return;
+  const cancelOne =
+    typeof Notifications.cancelScheduledNotificationAsync === 'function'
+      ? Notifications.cancelScheduledNotificationAsync.bind(Notifications)
+      : null;
+  if (!cancelOne) return;
+
+  await Promise.all(
+    ids.map(async (id) => {
+      try {
+        await cancelOne(id);
+      } catch {
+        /* missing id is fine */
+      }
+    })
+  );
+}
+
+async function ensureAndroidChannels(): Promise<void> {
+  if (!notificationsAvailable || !Notifications || Platform.OS !== 'android') return;
+
+  const base = {
+    importance: Notifications.AndroidImportance.MAX,
+    vibrationPattern: [0, 250, 250, 250],
+    enableVibrate: true,
+    enableLights: true,
+    showBadge: true,
+    sound: 'default',
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility?.PUBLIC,
+  };
+
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.announcements, {
+    ...base,
+    name: 'Announcements',
+    lightColor: '#FF231F7C',
+    description: 'Church announcements and event reminders',
+  });
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.prayerLine, {
+    ...base,
+    name: 'Prayer Line',
+    lightColor: '#6366F1',
+    description: 'Prayer line reminders and session alerts',
+  });
+  await Notifications.setNotificationChannelAsync(ANDROID_CHANNELS.hub, {
+    ...base,
+    name: 'Church updates',
+    lightColor: '#B8956C',
+    description: 'Live teachings, devotionals, series, and replies',
+  });
+}
+
+/**
+ * Request notification permissions (includes sound on iOS).
  */
 export const requestNotificationPermissions = async (): Promise<boolean> => {
   if (!notificationsAvailable || !Notifications) {
@@ -56,7 +170,14 @@ export const requestNotificationPermissions = async (): Promise<boolean> => {
     let finalStatus = existingStatus;
 
     if (existingStatus !== 'granted') {
-      const { status } = await Notifications.requestPermissionsAsync();
+      const { status } = await Notifications.requestPermissionsAsync({
+        ios: {
+          allowAlert: true,
+          allowBadge: true,
+          allowSound: true,
+          allowDisplayInCarPlay: false,
+        },
+      });
       finalStatus = status;
     }
 
@@ -65,24 +186,7 @@ export const requestNotificationPermissions = async (): Promise<boolean> => {
       return false;
     }
 
-    // Configure notification channel for Android
-    if (Platform.OS === 'android') {
-      await Notifications.setNotificationChannelAsync('announcements', {
-        name: 'Announcements',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#FF231F7C',
-        sound: 'default',
-      });
-      await Notifications.setNotificationChannelAsync('prayer_line', {
-        name: 'Prayer Line',
-        importance: Notifications.AndroidImportance.HIGH,
-        vibrationPattern: [0, 250, 250, 250],
-        lightColor: '#6366F1',
-        sound: 'default',
-      });
-    }
-
+    await ensureAndroidChannels();
     return true;
   } catch (error) {
     console.error('Error requesting notification permissions:', error);
@@ -99,95 +203,110 @@ export const scheduleAnnouncementNotifications = async (
   announcement: Announcement
 ): Promise<void> => {
   if (!notificationsAvailable || !Notifications) return;
+  // Weekly packs (or any row with day activities) use per-day reminders.
+  if (announcement.type === 'weekly' || (announcement.days?.length ?? 0) > 0) return;
 
   try {
+    await ensureAndroidChannels();
     const scheduledDate = new Date(announcement.scheduledAt);
     const now = new Date();
 
-    // Don't schedule if the date has already passed
     if (scheduledDate <= now) {
-      console.log(`Announcement ${announcement.id} scheduled date has passed, skipping notification`);
+      console.log(
+        `Announcement ${announcement.id} scheduled date has passed (${scheduledDate.toISOString()}), skipping due reminder`
+      );
       return;
     }
 
-    // Cancel any existing notifications for this announcement
     await cancelAnnouncementNotifications(announcement.id);
 
     const notificationId = `announcement_${announcement.id}`;
+    const channel = ANDROID_CHANNELS.announcements;
+    const eventName = announcement.title.trim() || 'Event';
+    const whenLine = formatEventClock(scheduledDate);
+    const data = { announcementId: announcement.id, type: 'reminder' as const };
 
-    // Schedule notification 1 day before
     const oneDayBefore = new Date(scheduledDate);
     oneDayBefore.setDate(oneDayBefore.getDate() - 1);
     if (oneDayBefore > now) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: `${notificationId}_1day`,
-        content: {
-          title: 'Upcoming Event Tomorrow',
-          body: announcement.title,
-          data: { announcementId: announcement.id, type: 'reminder' },
-          sound: true,
+      await scheduleAt(
+        `${notificationId}_1day`,
+        {
+          title: `${eventName} tomorrow`,
+          body: whenLine,
+          data,
         },
-        trigger: oneDayBefore,
-      });
+        oneDayBefore,
+        channel
+      );
     }
 
-    // Schedule notification 1 hour before
     const oneHourBefore = new Date(scheduledDate);
     oneHourBefore.setHours(oneHourBefore.getHours() - 1);
     if (oneHourBefore > now) {
-      await Notifications.scheduleNotificationAsync({
-        identifier: `${notificationId}_1hour`,
-        content: {
-          title: 'Event Starting Soon',
-          body: announcement.title,
-          data: { announcementId: announcement.id, type: 'reminder' },
-          sound: true,
+      await scheduleAt(
+        `${notificationId}_1hour`,
+        {
+          title: `${eventName} in 1 hour`,
+          body: whenLine,
+          data,
         },
-        trigger: oneHourBefore,
-      });
+        oneHourBefore,
+        channel
+      );
     }
 
-    // Schedule notification at the scheduled time
-    await Notifications.scheduleNotificationAsync({
-      identifier: `${notificationId}_on_time`,
-      content: {
-        title: announcement.title,
-        body: announcement.body,
-        data: { announcementId: announcement.id, type: 'announcement' },
-        sound: true,
-      },
-      trigger: scheduledDate,
-    });
+    const fifteenMinBefore = new Date(scheduledDate.getTime() - 15 * 60 * 1000);
+    if (fifteenMinBefore > now) {
+      await scheduleAt(
+        `${notificationId}_15min`,
+        {
+          title: `${eventName} in 15 minutes`,
+          body: whenLine,
+          data,
+        },
+        fifteenMinBefore,
+        channel
+      );
+    }
 
-    console.log(`Scheduled notifications for announcement ${announcement.id}`);
+    const scheduled = await scheduleAt(
+      `${notificationId}_on_time`,
+      {
+        title: `It's time — ${eventName}`,
+        body: whenLine,
+        data: { announcementId: announcement.id, type: 'announcement' },
+      },
+      scheduledDate,
+      channel
+    );
+
+    console.log(
+      scheduled
+        ? `Scheduled due reminder for announcement ${announcement.id} at ${scheduledDate.toISOString()}`
+        : `Could not schedule due reminder for announcement ${announcement.id}`
+    );
   } catch (error) {
     console.error('Error scheduling announcement notifications:', error);
   }
 };
 
-/**
- * Cancel all notifications for an announcement
- */
 export const cancelAnnouncementNotifications = async (announcementId: string): Promise<void> => {
   if (!notificationsAvailable || !Notifications) return;
 
   try {
     const notificationId = `announcement_${announcementId}`;
-    const identifiers = [
+    await cancelScheduledIds([
       `${notificationId}_1day`,
       `${notificationId}_1hour`,
+      `${notificationId}_15min`,
       `${notificationId}_on_time`,
-    ];
-
-    await Notifications.cancelScheduledNotificationsAsync(identifiers);
+    ]);
   } catch (error) {
     console.error('Error canceling announcement notifications:', error);
   }
 };
 
-/**
- * Cancel all scheduled notifications
- */
 export const cancelAllNotifications = async (): Promise<void> => {
   if (!notificationsAvailable || !Notifications) return;
 
@@ -198,9 +317,6 @@ export const cancelAllNotifications = async (): Promise<void> => {
   }
 };
 
-/**
- * Get all scheduled notifications
- */
 export const getScheduledNotifications = async (): Promise<any[]> => {
   if (!notificationsAvailable || !Notifications) return [];
 
@@ -212,15 +328,13 @@ export const getScheduledNotifications = async (): Promise<any[]> => {
   }
 };
 
-/**
- * Schedule reminders for an upcoming prayer line session
- */
 export const schedulePrayerLineNotifications = async (
   config: PrayerLineConfig
 ): Promise<void> => {
   if (!notificationsAvailable || !Notifications) return;
 
   try {
+    await ensureAndroidChannels();
     const sessionAt = new Date(config.sessionStartsAt);
     const now = new Date();
 
@@ -235,14 +349,12 @@ export const schedulePrayerLineNotifications = async (
     if (oneHourBefore > now) {
       await Notifications.scheduleNotificationAsync({
         identifier: `${baseId}_1hour`,
-        content: {
+        content: withSound({
           title: 'Prayer Line Starting Soon',
           body: `${config.title} begins in one hour. Get ready to join.`,
           data: { prayerLineConfigId: config.id, type: 'prayer_line_reminder' },
-          sound: true,
-          ...(Platform.OS === 'android' ? { channelId: 'prayer_line' } : {}),
-        },
-        trigger: oneHourBefore,
+        }),
+        trigger: dateTrigger(oneHourBefore, ANDROID_CHANNELS.prayerLine),
       });
     }
 
@@ -251,27 +363,23 @@ export const schedulePrayerLineNotifications = async (
     if (fifteenMinBefore > now) {
       await Notifications.scheduleNotificationAsync({
         identifier: `${baseId}_15min`,
-        content: {
+        content: withSound({
           title: 'Prayer Line Almost Live',
           body: 'Join the prayer line in 15 minutes.',
           data: { prayerLineConfigId: config.id, type: 'prayer_line_reminder' },
-          sound: true,
-          ...(Platform.OS === 'android' ? { channelId: 'prayer_line' } : {}),
-        },
-        trigger: fifteenMinBefore,
+        }),
+        trigger: dateTrigger(fifteenMinBefore, ANDROID_CHANNELS.prayerLine),
       });
     }
 
     await Notifications.scheduleNotificationAsync({
       identifier: `${baseId}_live`,
-      content: {
+      content: withSound({
         title: 'Prayer Line Is Live',
         body: `Tap to join ${config.title} now.`,
         data: { prayerLineConfigId: config.id, type: 'prayer_line_live' },
-        sound: true,
-        ...(Platform.OS === 'android' ? { channelId: 'prayer_line' } : {}),
-      },
-      trigger: sessionAt,
+      }),
+      trigger: dateTrigger(sessionAt, ANDROID_CHANNELS.prayerLine),
     });
   } catch (error) {
     console.error('Error scheduling prayer line notifications:', error);
@@ -283,31 +391,23 @@ export const cancelPrayerLineNotifications = async (configId: string): Promise<v
 
   try {
     const baseId = `prayer_line_${configId}`;
-    await Notifications.cancelScheduledNotificationsAsync([
-      `${baseId}_1hour`,
-      `${baseId}_15min`,
-      `${baseId}_live`,
-    ]);
+    await cancelScheduledIds([`${baseId}_1hour`, `${baseId}_15min`, `${baseId}_live`]);
   } catch (error) {
     console.error('Error canceling prayer line notifications:', error);
   }
 };
 
-/**
- * Immediate local notification when night prayer design is updated
- */
 export const notifyPrayerDesignUpdated = async (title: string): Promise<void> => {
   if (!notificationsAvailable || !Notifications) return;
 
   try {
+    await ensureAndroidChannels();
     await Notifications.scheduleNotificationAsync({
-      content: {
+      content: withSound({
         title: 'New Night Prayer Design',
         body: title,
         data: { type: 'prayer_line_design' },
-        sound: true,
-        ...(Platform.OS === 'android' ? { channelId: 'prayer_line' } : {}),
-      },
+      }),
       trigger: null,
     });
   } catch (error) {
@@ -315,3 +415,162 @@ export const notifyPrayerDesignUpdated = async (title: string): Promise<void> =>
   }
 };
 
+export const presentHubNotification = async (
+  title: string,
+  body?: string,
+  data?: Record<string, unknown>
+) => {
+  if (!notificationsAvailable || !Notifications) return;
+  try {
+    await ensureAndroidChannels();
+    await Notifications.scheduleNotificationAsync({
+      content: withSound({
+        title,
+        body: body || '',
+        data: data || {},
+      }),
+      trigger: null,
+    });
+    try {
+      Vibration.vibrate(Platform.OS === 'android' ? [0, 180, 80, 180] : 120);
+    } catch {
+      /* optional */
+    }
+  } catch (error) {
+    console.error('Error presenting hub notification:', error);
+  }
+};
+
+function formatEventClock(when: Date): string {
+  try {
+    return when.toLocaleTimeString(undefined, {
+      hour: 'numeric',
+      minute: '2-digit',
+    });
+  } catch {
+    const h = when.getHours();
+    const m = String(when.getMinutes()).padStart(2, '0');
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 || 12;
+    return `${hour12}:${m} ${ampm}`;
+  }
+}
+
+function activityReminderCopy(
+  eventName: string,
+  startsAt: Date,
+  location?: string | null
+): { title: string; whenLine: string } {
+  const name = eventName.trim() || 'Event';
+  const time = formatEventClock(startsAt);
+  const where = location?.trim() ? ` · ${location.trim()}` : '';
+  return {
+    title: name,
+    whenLine: `${time}${where}`,
+  };
+}
+
+export const scheduleActivityEventNotifications = async (activity: {
+  announcementId: string;
+  day: string;
+  title: string;
+  startsAt: Date;
+  location?: string | null;
+}): Promise<void> => {
+  if (!notificationsAvailable || !Notifications) return;
+
+  try {
+    await ensureAndroidChannels();
+    const startsAt = new Date(activity.startsAt);
+    const now = new Date();
+    if (startsAt <= now) {
+      console.log(
+        `Activity ${activity.day} for ${activity.announcementId} already started (${startsAt.toISOString()}), skip due reminder`
+      );
+      return;
+    }
+
+    const baseId = `activity_${activity.announcementId}_${activity.day}`;
+    await cancelScheduledIds([
+      `${baseId}_1day`,
+      `${baseId}_1hour`,
+      `${baseId}_15min`,
+      `${baseId}_on_time`,
+    ]);
+
+    const { title: eventName, whenLine } = activityReminderCopy(
+      activity.title,
+      startsAt,
+      activity.location
+    );
+    const data = {
+      announcementId: activity.announcementId,
+      type: 'activity_event',
+      day: activity.day,
+    };
+    const channel = ANDROID_CHANNELS.announcements;
+
+    const oneDayBefore = new Date(startsAt);
+    oneDayBefore.setDate(oneDayBefore.getDate() - 1);
+    if (oneDayBefore > now) {
+      await scheduleAt(
+        `${baseId}_1day`,
+        {
+          title: `${eventName} tomorrow`,
+          body: whenLine,
+          data,
+        },
+        oneDayBefore,
+        channel
+      );
+    }
+
+    const oneHourBefore = new Date(startsAt);
+    oneHourBefore.setHours(oneHourBefore.getHours() - 1);
+    if (oneHourBefore > now) {
+      await scheduleAt(
+        `${baseId}_1hour`,
+        {
+          title: `${eventName} in 1 hour`,
+          body: whenLine,
+          data,
+        },
+        oneHourBefore,
+        channel
+      );
+    }
+
+    const fifteenMinBefore = new Date(startsAt.getTime() - 15 * 60 * 1000);
+    if (fifteenMinBefore > now) {
+      await scheduleAt(
+        `${baseId}_15min`,
+        {
+          title: `${eventName} in 15 minutes`,
+          body: whenLine,
+          data,
+        },
+        fifteenMinBefore,
+        channel
+      );
+    }
+
+    const scheduled = await scheduleAt(
+      `${baseId}_on_time`,
+      {
+        title: `It's time — ${eventName}`,
+        body: whenLine,
+        data,
+      },
+      startsAt,
+      channel
+    );
+
+    console.log(
+      scheduled
+        ? `Scheduled due reminder for ${eventName} (${activity.day}) at ${startsAt.toISOString()} (${Math.round((startsAt.getTime() - now.getTime()) / 1000)}s)`
+        : `Failed to schedule due reminder for ${activity.day}`
+    );
+  } catch (error) {
+    console.error('Error scheduling activity event notifications:', error);
+  }
+};

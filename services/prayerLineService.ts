@@ -30,6 +30,7 @@ const mapRequest = (item: Record<string, unknown>): PrayerRequest => ({
   firebaseUid: item.firebase_uid as string,
   text: item.text as string,
   isAnonymous: Boolean(item.is_anonymous),
+  isPublic: item.is_public !== false,
   status: item.status as PrayerRequest['status'],
   createdAt: new Date(item.created_at as string),
   userProfile: item.user_profiles
@@ -126,7 +127,8 @@ export const getPrayerLineComments = async (): Promise<PrayerLineComment[]> => {
 
 export const createPrayerRequest = async (
   text: string,
-  isAnonymous = false
+  isAnonymous = false,
+  isPublic = true
 ): Promise<PrayerRequest> => {
   const profileId = await getCurrentProfileId();
   const authUid = getAuthUid();
@@ -141,6 +143,7 @@ export const createPrayerRequest = async (
       firebase_uid: authUid,
       text: text.trim(),
       is_anonymous: isAnonymous,
+      is_public: isPublic,
       status: 'visible',
     })
     .select()

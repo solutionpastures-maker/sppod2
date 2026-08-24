@@ -8,15 +8,15 @@ import {
   StyleSheet,
   StatusBar,
   RefreshControl,
-  Linking,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { SpiritualTabParamList } from '../types/navigation';
-import { Bell, Heart, BookOpen } from 'lucide-react-native';
+import { Bell, Heart, BookOpen, Radio, Sparkles } from 'lucide-react-native';
 import { useDevotionals } from '../hooks/useDevotionals';
 import { usePrayerLineConfig, usePrayerRequests } from '../hooks/usePrayerLine';
+import { useCurrentLiveService } from '../hooks/useLive';
 import { useAuth } from '../contexts/AuthContext';
 import { colors, fonts, spacing, borderRadius, shadows } from '../constants/theme';
 import { BrandHeader } from '../components/BrandHeader';
@@ -64,6 +64,7 @@ export function SpiritualLifeScreen() {
   const { data: devotionals = [], isLoading: loadingDev, isError: errDev, refetch: refetchDev } = useDevotionals();
   const { data: prayerConfig, refetch: refetchPrayer } = usePrayerLineConfig();
   const { data: requests = [], refetch: refetchRequests } = usePrayerRequests();
+  const { data: liveService } = useCurrentLiveService();
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30000);
@@ -112,6 +113,24 @@ export function SpiritualLifeScreen() {
       >
         <Text style={styles.title}>Spiritual Life</Text>
         <Text style={styles.subtitle}>A quiet space for reflection and connection.</Text>
+
+        <View style={styles.shortcuts}>
+          <TouchableOpacity
+            style={styles.shortcut}
+            onPress={() => navigation.getParent()?.navigate('HomeTab', { screen: 'Live' })}
+          >
+            <Radio size={18} color={liveService?.isLive ? colors.live : colors.gold} />
+            <Text style={styles.shortcutLabel}>{liveService?.isLive ? 'Live now' : 'Tuesday teaching'}</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shortcut} onPress={() => navigation.navigate('PrayerRequests')}>
+            <Heart size={18} color={colors.gold} />
+            <Text style={styles.shortcutLabel}>Prayer requests</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.shortcut} onPress={() => navigation.navigate('Testimonies')}>
+            <Sparkles size={18} color={colors.gold} />
+            <Text style={styles.shortcutLabel}>Testimonies</Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={styles.segment}>
           <TouchableOpacity
@@ -206,9 +225,7 @@ export function SpiritualLifeScreen() {
                     </Text>
                     <TouchableOpacity
                       style={styles.bellBtn}
-                      onPress={() => {
-                        if (prayerConfig.googleMeetUrl) Linking.openURL(prayerConfig.googleMeetUrl);
-                      }}
+                      onPress={() => navigation.navigate('PrayerLineMain')}
                     >
                       <Bell size={18} color={colors.brown} />
                     </TouchableOpacity>
@@ -219,9 +236,12 @@ export function SpiritualLifeScreen() {
 
             <View style={styles.intentionsHead}>
               <Text style={styles.sectionTitleInline}>Community Intentions</Text>
+              <TouchableOpacity onPress={() => navigation.navigate('PrayerRequests')}>
+                <Text style={styles.pathMetaText}>Open wall</Text>
+              </TouchableOpacity>
             </View>
             <View style={[styles.intentionsCard, shadows.sm]}>
-              {requests.slice(0, 4).map((r) => (
+              {requests.filter((r) => r.isPublic !== false).slice(0, 4).map((r) => (
                 <View key={r.id} style={styles.intentionRow}>
                   <View style={styles.intentionAvatar}>
                     <Heart size={14} color={colors.gold} />
@@ -234,15 +254,22 @@ export function SpiritualLifeScreen() {
                   </View>
                 </View>
               ))}
-              {!user ? (
+              {user ? (
+                <TouchableOpacity
+                  style={styles.signInBtn}
+                  onPress={() => navigation.navigate('PrayerRequests')}
+                >
+                  <Text style={styles.signInBtnText}>Send a prayer request</Text>
+                </TouchableOpacity>
+              ) : (
                 <TouchableOpacity
                   style={styles.signInBtn}
                   onPress={() => navigation.getParent()?.navigate('ProfileTab', { screen: 'Login' })}
                 >
                   <Text style={styles.signInBtnText}>Sign In / Register</Text>
                 </TouchableOpacity>
-              ) : null}
-              {requests.length === 0 ? (
+              )}
+              {requests.filter((r) => r.isPublic !== false).length === 0 ? (
                 <Text style={styles.emptyIntentions}>Be the first to share a prayer request.</Text>
               ) : null}
             </View>
@@ -271,6 +298,27 @@ const styles = StyleSheet.create({
     marginHorizontal: spacing.lg,
     marginTop: 4,
     marginBottom: spacing.md,
+  },
+  shortcuts: {
+    flexDirection: 'row',
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.lg,
+    gap: 8,
+  },
+  shortcut: {
+    flex: 1,
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    gap: 6,
+  },
+  shortcutLabel: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 11,
+    color: colors.text.primary,
+    textAlign: 'center',
   },
   segment: {
     marginHorizontal: spacing.lg,

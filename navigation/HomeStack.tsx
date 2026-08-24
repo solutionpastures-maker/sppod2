@@ -8,6 +8,7 @@ import { PlayerScreen } from '../screens/PlayerScreen';
 import { CommentsScreen } from '../screens/CommentsScreen';
 import { LiveScreen } from '../screens/LiveScreen';
 import { SeriesScreen } from '../screens/SeriesScreen';
+import { AnnouncementDetailScreen } from '../screens/AnnouncementDetailScreen';
 
 const Stack = createNativeStackNavigator<HomeTabParamList>();
 
@@ -26,6 +27,7 @@ export function HomeStack() {
       <Stack.Screen name="Comments" component={CommentsScreen} />
       <Stack.Screen name="Live" component={LiveScreen} />
       <Stack.Screen name="SeriesDetail" component={SeriesScreen} />
+      <Stack.Screen name="AnnouncementDetail" component={AnnouncementDetailScreen} />
     </Stack.Navigator>
   );
 }

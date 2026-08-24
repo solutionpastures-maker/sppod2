@@ -1,25 +1,98 @@
 /**
  * Announcements service using Supabase
- * Migrated from Firestore
  */
 
 import { supabase } from '../config/supabase';
-import { Announcement } from '../types/models';
-import { scheduleAnnouncementNotifications } from './notificationService';
+import { Announcement, AnnouncementDay, UpcomingEvent } from '../types/models';
+import {
+  scheduleAnnouncementNotifications,
+  scheduleActivityEventNotifications,
+} from './notificationService';
+
+const DAY_ORDER = [
+  'monday',
+  'tuesday',
+  'wednesday',
+  'thursday',
+  'friday',
+  'saturday',
+  'sunday',
+] as const;
+
+const DAY_LABEL: Record<string, string> = {
+  monday: 'Monday',
+  tuesday: 'Tuesday',
+  wednesday: 'Wednesday',
+  thursday: 'Thursday',
+  friday: 'Friday',
+  saturday: 'Saturday',
+  sunday: 'Sunday',
+};
+
+function mapDays(raw: unknown): AnnouncementDay[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((item) => {
+      const row = item as Record<string, unknown>;
+      const day = String(row.day || '');
+      if (!DAY_ORDER.includes(day as (typeof DAY_ORDER)[number])) return null;
+      return {
+        day: day as AnnouncementDay['day'],
+        text: String(row.text || '').trim(),
+        startsAt: (row.startsAt as string) || null,
+        location: (row.location as string) || null,
+      };
+    })
+    .filter((d): d is AnnouncementDay => Boolean(d && d.text));
+}
+
+function mapAnnouncement(item: Record<string, unknown>): Announcement {
+  const days = mapDays(item.days);
+  return {
+    id: item.id as string,
+    title: (item.title as string) || '',
+    body: (item.body as string) || '',
+    scheduledAt: new Date(item.scheduled_at as string),
+    pinned: Boolean(item.pinned),
+    type: item.type === 'weekly' || days.length > 0 ? 'weekly' : 'special',
+    weekStart: (item.week_start as string) || null,
+    days,
+  };
+}
+
+async function scheduleForAnnouncement(announcement: Announcement) {
+  await scheduleAnnouncementNotifications(announcement);
+
+  // Schedule per-day due reminders whenever day activities exist (weekly packs).
+  const days = announcement.days || [];
+  if (!days.length) return;
+
+  for (const day of days) {
+    if (!day.startsAt) continue;
+    const starts = new Date(day.startsAt);
+    if (Number.isNaN(starts.getTime())) continue;
+    await scheduleActivityEventNotifications({
+      announcementId: announcement.id,
+      day: day.day,
+      title: day.text,
+      startsAt: starts,
+      location: day.location,
+    });
+  }
+}
 
 /**
- * Fetch all active announcements from Supabase
- * Filters out expired announcements and schedules notifications for upcoming ones
+ * Active announcements: current week window + future specials + pinned.
  */
 export const getAnnouncements = async (): Promise<Announcement[]> => {
   try {
-    const now = new Date().toISOString();
-    
-    // Query only active announcements (scheduled_at >= now)
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - 10);
+
     const { data, error } = await supabase
       .from('announcements')
       .select('*')
-      .gte('scheduled_at', now)
+      .gte('scheduled_at', cutoff.toISOString())
       .order('scheduled_at', { ascending: false });
 
     if (error) {
@@ -27,17 +100,10 @@ export const getAnnouncements = async (): Promise<Announcement[]> => {
       throw error;
     }
 
-    const announcements: Announcement[] = (data || []).map((item: any) => ({
-      id: item.id,
-      title: item.title || '',
-      body: item.body || '',
-      scheduledAt: new Date(item.scheduled_at),
-      pinned: item.pinned || false,
-    }));
+    const announcements = (data || []).map((item: Record<string, unknown>) => mapAnnouncement(item));
 
-    // Schedule notifications for all upcoming announcements
     for (const announcement of announcements) {
-      await scheduleAnnouncementNotifications(announcement);
+      await scheduleForAnnouncement(announcement);
     }
 
     return announcements;
@@ -47,15 +113,9 @@ export const getAnnouncements = async (): Promise<Announcement[]> => {
   }
 };
 
-/**
- * Subscribe to announcements changes (real-time)
- * Filters out expired announcements and schedules notifications for new ones
- */
 export const subscribeToAnnouncements = (
   callback: (announcements: Announcement[]) => void
 ): (() => void) => {
-  const now = new Date().toISOString();
-  
   const channel = supabase
     .channel('announcements')
     .on(
@@ -64,102 +124,113 @@ export const subscribeToAnnouncements = (
         event: '*',
         schema: 'public',
         table: 'announcements',
-        filter: `scheduled_at=gte.${now}`,
       },
-      async (payload) => {
-        // Fetch all active announcements when changes occur
+      async () => {
         const announcements = await getAnnouncements();
         callback(announcements);
       }
     )
     .subscribe();
 
-  // Initial fetch
   getAnnouncements().then(callback).catch(console.error);
 
-  // Return unsubscribe function
   return () => {
     supabase.removeChannel(channel);
   };
 };
 
-/**
- * Get a single announcement by ID
- */
 export const getAnnouncementById = async (id: string): Promise<Announcement | null> => {
   try {
-    const { data, error } = await supabase
-      .from('announcements')
-      .select('*')
-      .eq('id', id)
-      .single();
+    const { data, error } = await supabase.from('announcements').select('*').eq('id', id).single();
 
     if (error) {
-      if (error.code === 'PGRST116') {
-        // No rows returned
-        return null;
-      }
+      if (error.code === 'PGRST116') return null;
       console.error('Error fetching announcement:', error);
       throw error;
     }
 
     if (!data) return null;
-
-    return {
-      id: data.id,
-      title: data.title || '',
-      body: data.body || '',
-      scheduledAt: new Date(data.scheduled_at),
-      pinned: data.pinned || false,
-    };
+    return mapAnnouncement(data as Record<string, unknown>);
   } catch (error) {
     console.error('Error fetching announcement:', error);
     throw error;
   }
 };
 
-/**
- * Clean up expired announcements
- * Note: This should be called from admin tool or a serverless function
- * Mobile app doesn't have write access to announcements
- */
-export const cleanupExpiredAnnouncements = async (): Promise<number> => {
-  try {
-    const now = new Date().toISOString();
-    
-    // Get expired announcements
-    const { data, error: fetchError } = await supabase
-      .from('announcements')
-      .select('id')
-      .lt('scheduled_at', now);
-
-    if (fetchError) {
-      console.error('Error fetching expired announcements:', fetchError);
-      return 0;
-    }
-
-    if (!data || data.length === 0) {
-      return 0;
-    }
-
-    // Cancel notifications for expired announcements
-    for (const announcement of data) {
-      await scheduleAnnouncementNotifications({
-        id: announcement.id,
-        title: '',
-        body: '',
-        scheduledAt: new Date(),
-        pinned: false,
-      });
-    }
-
-    // Note: Deletion should be done from admin tool with service role key
-    // Mobile app doesn't have delete permissions
-    console.log(`Found ${data.length} expired announcement(s) - deletion requires admin tool`);
-
-    return data.length;
-  } catch (error) {
-    console.error('Error cleaning up expired announcements:', error);
-    return 0;
+function dateForWeekDay(
+  weekStart: string | null | undefined,
+  day: string,
+  startsAt?: string | null
+): { at: Date; hasTime: boolean } | null {
+  if (startsAt) {
+    const parsed = new Date(startsAt);
+    if (!Number.isNaN(parsed.getTime())) return { at: parsed, hasTime: true };
   }
-};
+  if (!weekStart) return null;
+  const idx = DAY_ORDER.indexOf(day as (typeof DAY_ORDER)[number]);
+  if (idx < 0) return null;
+  const monday = new Date(`${weekStart}T00:00:00`);
+  if (Number.isNaN(monday.getTime())) return null;
+  monday.setDate(monday.getDate() + idx);
+  monday.setHours(0, 0, 0, 0);
+  return { at: monday, hasTime: false };
+}
+
+function stillUpcoming(at: Date, hasTime: boolean, now: number): boolean {
+  if (hasTime) return at.getTime() >= now - 30 * 60 * 1000;
+  const endOfDay = new Date(at);
+  endOfDay.setHours(23, 59, 59, 999);
+  return endOfDay.getTime() >= now;
+}
+
+export function getUpcomingEventsFromAnnouncements(
+  announcements: Announcement[],
+  limit = 6
+): UpcomingEvent[] {
+  const now = Date.now();
+  const events: UpcomingEvent[] = [];
+
+  for (const item of announcements) {
+    if (item.type === 'weekly' && item.days?.length) {
+      for (const day of item.days) {
+        if (!day.text?.trim()) continue;
+        const resolved = dateForWeekDay(item.weekStart, day.day, day.startsAt);
+        if (!resolved || !stillUpcoming(resolved.at, resolved.hasTime, now)) continue;
+        events.push({
+          id: `${item.id}-${day.day}`,
+          announcementId: item.id,
+          title: day.text,
+          subtitle: DAY_LABEL[day.day] || day.day,
+          startsAt: resolved.at,
+          location: day.location,
+          kind: 'weekly',
+        });
+      }
+    } else if (item.type !== 'weekly') {
+      const startsAt = item.scheduledAt instanceof Date ? item.scheduledAt : new Date(item.scheduledAt);
+      if (!Number.isNaN(startsAt.getTime()) && stillUpcoming(startsAt, true, now)) {
+        events.push({
+          id: item.id,
+          announcementId: item.id,
+          title: item.title,
+          subtitle: 'Special announcement',
+          startsAt,
+          kind: 'special',
+        });
+      }
+    }
+  }
+
+  return events
+    .sort((a, b) => a.startsAt.getTime() - b.startsAt.getTime())
+    .slice(0, limit);
+}
+
+/** Single next item: today if present, otherwise the soonest later day. */
+export function getNextUpcomingEvent(announcements: Announcement[]): UpcomingEvent | null {
+  return getUpcomingEventsFromAnnouncements(announcements, 1)[0] || null;
+}
+
+export function dayLabel(day: string): string {
+  return DAY_LABEL[day] || day;
+}

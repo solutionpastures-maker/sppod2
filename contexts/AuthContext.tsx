@@ -26,53 +26,84 @@ function withUid(user: User | null): (User & { uid: string }) | null {
   return Object.assign(user, { uid: user.id });
 }
 
+function fallbackProfile(user: User): UserProfile {
+  const meta = user.user_metadata as { name?: string } | undefined;
+  return {
+    uid: user.id,
+    name: meta?.name || user.email?.split('@')[0] || 'Member',
+    email: user.email || '',
+    role: 'user',
+    prefs: {
+      notifications: true,
+      downloadQuality: 'medium',
+    },
+  };
+}
+
+async function delay(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<(User & { uid: string }) | null>(null);
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
 
-  const loadUserProfile = async (uid: string) => {
+  const loadUserProfile = async (nextUser: User) => {
     try {
-      const profile = await getUserProfile(uid);
-      setUserProfile(profile);
+      let profile = await getUserProfile(nextUser.id);
+      for (let attempt = 0; !profile && attempt < 4; attempt += 1) {
+        await delay(350);
+        profile = await getUserProfile(nextUser.id);
+      }
+      setUserProfile(profile ?? fallbackProfile(nextUser));
     } catch (error) {
       console.error('Error loading user profile:', error);
-      setUserProfile(null);
+      setUserProfile(fallbackProfile(nextUser));
     }
   };
 
   const refreshProfile = async () => {
     if (user) {
-      await loadUserProfile(user.id);
+      await loadUserProfile(user);
     }
   };
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChange(async (nextUser) => {
+    let cancelled = false;
+
+    const applyUser = (nextUser: User | null) => {
+      if (cancelled) return;
       const mapped = withUid(nextUser);
       setUser(mapped);
       setCachedAuthUid(nextUser?.id ?? null);
+      setLoading(false);
 
       if (nextUser) {
-        await loadUserProfile(nextUser.id);
+        setTimeout(() => {
+          if (!cancelled) void loadUserProfile(nextUser);
+        }, 0);
       } else {
         setUserProfile(null);
       }
+    };
 
-      setLoading(false);
-    });
+    const unsubscribe = onAuthStateChange(applyUser);
 
-    getCurrentUser().then((currentUser) => {
-      if (currentUser) {
-        setUser(withUid(currentUser));
-        setCachedAuthUid(currentUser.id);
-        loadUserProfile(currentUser.id).finally(() => setLoading(false));
-      } else {
-        setLoading(false);
-      }
-    });
+    getCurrentUser()
+      .then((currentUser) => {
+        if (cancelled) return;
+        if (currentUser) applyUser(currentUser);
+        else setLoading(false);
+      })
+      .catch(() => {
+        if (!cancelled) setLoading(false);
+      });
 
-    return unsubscribe;
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
   }, []);
 
   const value: AuthContextType = {

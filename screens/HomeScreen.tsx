@@ -18,8 +18,10 @@ import { Play, Radio, Bookmark } from 'lucide-react-native';
 import { useSeries, useEpisodes, useEpisodeById } from '../hooks/useSeries';
 import { usePlaybackHistory } from '../hooks/usePlaybackHistory';
 import { useCurrentLiveService } from '../hooks/useLive';
+import { useAnnouncements } from '../hooks/useAnnouncements';
 import { useAuth } from '../contexts/AuthContext';
 import { Episode, Series } from '../types/models';
+import { getNextUpcomingEvent } from '../services/announcementsService';
 import { colors, fonts, spacing, borderRadius, shadows } from '../constants/theme';
 import { BrandHeader } from '../components/BrandHeader';
 import { FadeInUp } from '../components/FadeInUp';
@@ -42,6 +44,31 @@ function episodeMinutes(episode: Episode) {
   return Math.max(1, Math.floor(total / 60));
 }
 
+function isSameCalendarDay(a: Date, b: Date) {
+  return (
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate()
+  );
+}
+
+function formatEventWhen(date: Date) {
+  const today = new Date();
+  if (isSameCalendarDay(date, today)) {
+    const hasClock = date.getHours() !== 0 || date.getMinutes() !== 0;
+    return hasClock
+      ? date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+      : 'Today';
+  }
+  const hasClock = date.getHours() !== 0 || date.getMinutes() !== 0;
+  return date.toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(hasClock ? { hour: 'numeric', minute: '2-digit' } : {}),
+  });
+}
+
 export function HomeScreen() {
   const navigation = useNavigation<Nav>();
   const { user, userProfile } = useAuth();
@@ -49,7 +76,10 @@ export function HomeScreen() {
   const { data: seriesList = [], isLoading: loadingSeries, isError: errSeries, refetch: refetchSeries } = useSeries();
   const { data: playbackHistory = [] } = usePlaybackHistory();
   const { data: liveService } = useCurrentLiveService();
+  const { data: announcements = [], refetch: refetchAnnouncements } = useAnnouncements();
   const [refreshing, setRefreshing] = useState(false);
+
+  const nextEvent = useMemo(() => getNextUpcomingEvent(announcements), [announcements]);
 
   const continueItem = useMemo(
     () =>
@@ -69,7 +99,7 @@ export function HomeScreen() {
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await Promise.all([refetchEpisodes(), refetchSeries()]);
+    await Promise.all([refetchEpisodes(), refetchSeries(), refetchAnnouncements()]);
     setRefreshing(false);
   };
 
@@ -118,16 +148,58 @@ export function HomeScreen() {
           <Text style={styles.greeting}>{greeting}</Text>
         </FadeInUp>
 
-        {liveService?.isLive ? (
+        {liveService ? (
           <FadeInUp index={1}>
-            <TouchableOpacity style={styles.liveBanner} onPress={() => navigation.navigate('Live')} activeOpacity={0.9}>
-              <Radio size={18} color={colors.live} />
-              <Text style={styles.liveText} numberOfLines={1}>
-                LIVE: {liveService.title}
+            <TouchableOpacity
+              style={[styles.liveBanner, liveService.isLive ? undefined : styles.liveBannerIdle]}
+              onPress={() => navigation.navigate('Live')}
+              activeOpacity={0.9}
+            >
+              <Radio size={18} color={liveService.isLive ? colors.live : colors.gold} />
+              <Text style={[styles.liveText, !liveService.isLive && styles.liveTextIdle]} numberOfLines={1}>
+                {liveService.isLive
+                  ? `LIVE: ${liveService.title}`
+                  : liveService.scheduledStart
+                    ? `${liveService.title} · ${liveService.scheduledStart.toLocaleString('en-US', {
+                        weekday: 'short',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}`
+                    : 'Tuesday Teaching'}
               </Text>
-              <View style={styles.joinBtn}>
-                <Text style={styles.joinBtnText}>Join Now</Text>
+              <View style={[styles.joinBtn, !liveService.isLive && styles.joinBtnIdle]}>
+                <Text style={styles.joinBtnText}>{liveService.isLive ? 'Join Now' : 'Open'}</Text>
               </View>
+            </TouchableOpacity>
+          </FadeInUp>
+        ) : null}
+
+        {nextEvent ? (
+          <FadeInUp index={2}>
+            <TouchableOpacity
+              style={[styles.nextEventBanner, shadows.sm]}
+              onPress={() =>
+                navigation.navigate('AnnouncementDetail', {
+                  announcementId: nextEvent.announcementId,
+                })
+              }
+              activeOpacity={0.9}
+            >
+              <View style={styles.nextEventTop}>
+                <Text style={styles.nextEventKicker}>
+                  {isSameCalendarDay(nextEvent.startsAt, new Date()) ? 'Today' : 'Up next'}
+                </Text>
+                <Text style={styles.nextEventWhen}>
+                  {formatEventWhen(nextEvent.startsAt)}
+                </Text>
+              </View>
+              <Text style={styles.nextEventTitle} numberOfLines={2}>
+                {nextEvent.title}
+              </Text>
+              <Text style={styles.nextEventMeta} numberOfLines={1}>
+                {nextEvent.subtitle}
+                {nextEvent.location ? ` · ${nextEvent.location}` : ''}
+              </Text>
             </TouchableOpacity>
           </FadeInUp>
         ) : null}
@@ -202,24 +274,31 @@ export function HomeScreen() {
             <Text style={styles.seeAll}>See All</Text>
           </TouchableOpacity>
         </View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.hRow}>
-          {recent.map((ep, i) => (
-            <FadeInUp key={ep.id} index={i}>
-              <TouchableOpacity
-                style={styles.epCard}
-                onPress={() => navigation.navigate('MessageDetail', { messageId: ep.id })}
-              >
-                {ep.imageUrl ? (
-                  <Image source={{ uri: ep.imageUrl }} style={styles.epArt} />
-                ) : (
-                  <View style={[styles.epArt, styles.artFallback]} />
-                )}
-                <Text style={styles.epTitle} numberOfLines={2}>
-                  {ep.title}
-                </Text>
-                <Text style={styles.epMeta}>{episodeMinutes(ep)} min</Text>
-              </TouchableOpacity>
-            </FadeInUp>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.hScroll}
+          contentContainerStyle={styles.hRow}
+        >
+          {recent.map((ep) => (
+            <TouchableOpacity
+              key={ep.id}
+              style={styles.epCard}
+              onPress={() => navigation.navigate('MessageDetail', { messageId: ep.id })}
+              activeOpacity={0.9}
+            >
+              {ep.imageUrl ? (
+                <Image source={{ uri: ep.imageUrl }} style={styles.epArt} />
+              ) : (
+                <View style={[styles.epArt, styles.artFallback]}>
+                  <Play size={28} color={colors.gold} fill={colors.gold} />
+                </View>
+              )}
+              <Text style={styles.epTitle} numberOfLines={2}>
+                {ep.title}
+              </Text>
+              <Text style={styles.epMeta}>{episodeMinutes(ep)} min</Text>
+            </TouchableOpacity>
           ))}
         </ScrollView>
 
@@ -303,11 +382,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
   },
+  liveBannerIdle: {
+    backgroundColor: colors.creamDark,
+  },
   liveText: {
     flex: 1,
     fontFamily: fonts.sansMedium,
     fontSize: 13,
     color: colors.liveDeep,
+  },
+  liveTextIdle: {
+    color: colors.brown,
   },
   joinBtn: {
     backgroundColor: colors.liveDeep,
@@ -315,10 +400,53 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: borderRadius.full,
   },
+  joinBtnIdle: {
+    backgroundColor: colors.gold,
+  },
   joinBtnText: {
     fontFamily: fonts.sansSemiBold,
     fontSize: 12,
     color: colors.cream,
+  },
+  nextEventBanner: {
+    marginHorizontal: spacing.lg,
+    marginBottom: spacing.md,
+    backgroundColor: colors.background.card,
+    borderRadius: borderRadius.lg,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldSoft,
+  },
+  nextEventTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 6,
+  },
+  nextEventKicker: {
+    fontFamily: fonts.sansSemiBold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: colors.gold,
+  },
+  nextEventWhen: {
+    fontFamily: fonts.sansMedium,
+    fontSize: 12,
+    color: colors.text.tertiary,
+  },
+  nextEventTitle: {
+    fontFamily: fonts.serif,
+    fontSize: 18,
+    color: colors.text.primary,
+    lineHeight: 24,
+  },
+  nextEventMeta: {
+    fontFamily: fonts.sans,
+    fontSize: 12,
+    color: colors.text.secondary,
+    marginTop: 4,
   },
   continueCard: {
     marginHorizontal: spacing.lg,
@@ -408,7 +536,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
     marginHorizontal: spacing.lg,
-    marginBottom: 12,
+    marginBottom: 10,
+    marginTop: 4,
   },
   sectionTitle: {
     fontFamily: fonts.serif,
@@ -416,12 +545,34 @@ const styles = StyleSheet.create({
     color: colors.text.primary,
   },
   seeAll: { fontFamily: fonts.sansMedium, fontSize: 13, color: colors.gold },
-  hRow: { paddingHorizontal: spacing.lg, gap: 14 },
+  hScroll: {
+    // Cap nested horizontal ScrollView height — otherwise it can stretch and leave a tall empty band
+    height: EPISODE_CARD + 60,
+    flexGrow: 0,
+    marginBottom: spacing.md,
+  },
+  hRow: {
+    paddingHorizontal: spacing.lg,
+    gap: 14,
+    alignItems: 'flex-start',
+  },
   epCard: { width: EPISODE_CARD },
-  epArt: { width: EPISODE_CARD, height: EPISODE_CARD, borderRadius: borderRadius.md, marginBottom: 8 },
+  epArt: {
+    width: EPISODE_CARD,
+    height: EPISODE_CARD,
+    borderRadius: borderRadius.md,
+    marginBottom: 8,
+    backgroundColor: colors.creamDark,
+  },
   epTitle: { fontFamily: fonts.sansSemiBold, fontSize: 13, color: colors.text.primary, lineHeight: 18 },
-  epMeta: { fontFamily: fonts.sans, fontSize: 12, color: colors.text.tertiary, marginTop: 4 },
-  artFallback: { backgroundColor: colors.creamDark },
+  epMeta: { fontFamily: fonts.sans, fontSize: 12, color: colors.text.tertiary, marginTop: 2 },
+  artFallback: {
+    backgroundColor: colors.creamDark,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.goldSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   seriesHero: {
     marginHorizontal: spacing.lg,
     marginTop: 12,

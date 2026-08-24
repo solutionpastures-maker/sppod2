@@ -20,6 +20,7 @@ export type HomeTabParamList = {
   Comments: { messageId: string };
   Live: undefined;
   SeriesDetail: { seriesId: string };
+  AnnouncementDetail: { announcementId: string };
 };
 
 export type ExploreTabParamList = {
@@ -40,6 +41,10 @@ export type SpiritualTabParamList = {
   SpiritualMain: undefined;
   DevotionalMain: undefined;
   DevotionalDetail: { devotionalId: string };
+  PrayerRequests: undefined;
+  PrayerLineMain: undefined;
+  Testimonies: undefined;
+  TestimonyDetail: { testimonyId: string };
 };
 
 /** @deprecated Use SpiritualTabParamList */
@@ -52,6 +57,7 @@ export type PrayerTabParamList = {
 export type ProfileTabParamList = {
   ProfileMain: undefined;
   Downloads: undefined;
+  Notifications: undefined;
   Login: undefined;
   Signup: undefined;
   ForgotPassword: undefined;

@@ -68,12 +68,32 @@ export interface Comment {
   } | null;
 }
 
+export interface AnnouncementDay {
+  day: 'monday' | 'tuesday' | 'wednesday' | 'thursday' | 'friday' | 'saturday' | 'sunday';
+  text: string;
+  startsAt?: string | null;
+  location?: string | null;
+}
+
 export interface Announcement {
   id: string;
   title: string;
   body: string;
   scheduledAt: Date;
   pinned: boolean;
+  type?: 'special' | 'weekly';
+  weekStart?: string | null;
+  days?: AnnouncementDay[];
+}
+
+export interface UpcomingEvent {
+  id: string;
+  announcementId: string;
+  title: string;
+  subtitle: string;
+  startsAt: Date;
+  location?: string | null;
+  kind: 'weekly' | 'special';
 }
 
 export interface PrayerLineConfig {
@@ -93,6 +113,7 @@ export interface PrayerRequest {
   firebaseUid: string;
   text: string;
   isAnonymous: boolean;
+  isPublic: boolean;
   status: 'visible' | 'flagged' | 'removed';
   createdAt: Date;
   userProfile?: {
@@ -100,6 +121,39 @@ export interface PrayerRequest {
     name: string;
     avatar?: string;
   } | null;
+}
+
+export interface Testimony {
+  id: string;
+  slug: string;
+  name: string;
+  story: string;
+  excerpt?: string;
+  isAnonymous: boolean;
+  createdAt: Date;
+}
+
+export interface TestimonyComment {
+  id: string;
+  testimonyId: string;
+  userId?: string;
+  text: string;
+  createdAt: Date;
+  userProfile?: {
+    id: string;
+    name: string;
+    avatar?: string;
+  } | null;
+}
+
+export interface AppNotification {
+  id: string;
+  type: string;
+  title: string;
+  body?: string;
+  data: Record<string, unknown>;
+  createdAt: Date;
+  read: boolean;
 }
 
 export interface PrayerLineComment {
